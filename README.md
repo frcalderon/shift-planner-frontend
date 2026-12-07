@@ -75,6 +75,32 @@ Never commit `.env` files with real values; only `.env.example` is tracked.
 | `npm test` | Unit and integration tests (Vitest) |
 | `npm run lint` | Lint with oxlint |
 | `npx tsc -b` | Type check only |
+| `npm run api:types` | Regenerates `src/api/schema.d.ts` from `api/shift-planner-api.yaml` |
+| `npm run api:fetch-spec` | Downloads the spec from the running backend into `api/` (see below) |
+
+## API spec and generated types
+
+The backend's OpenAPI spec is committed as a snapshot in `api/shift-planner-api.yaml`. The types are generated
+from it into `src/api/schema.d.ts` (do not edit that file by hand). Import the friendly aliases from
+`src/api/types.ts`, not from the generated file.
+
+To refresh them after the backend changes its API:
+
+```bash
+# Option A: copy the spec from the backend repository (the source of truth)
+cp ../shift-planner-backend/src/main/resources/static/openapi/v1/shift-planner-api.yaml api/
+
+# Option B: download it from a running backend (dev or test profile, Swagger enabled)
+npm run api:fetch-spec                                 # from http://localhost:8080
+SPEC_URL=http://host:port/openapi/v1/shift-planner-api.yaml npm run api:fetch-spec
+
+# Then regenerate the types and commit both files
+npm run api:types
+```
+
+CI runs `npm run api:types` and fails if `src/api/schema.d.ts` differs from the committed output, so always commit
+the regenerated file together with the spec. `src/api/types.test.ts` checks key shapes at compile time; run
+`npx tsc -b` after a refresh.
 
 ## Stack
 
