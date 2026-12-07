@@ -1,4 +1,6 @@
 import { render, type RenderOptions, type RenderResult } from '@testing-library/react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { routes } from '../app/routes'
 import type { ComponentType, ReactElement, ReactNode } from 'react'
 
 /** A provider component that wraps the tree under test. */
@@ -25,4 +27,10 @@ export function composeWrappers(wrappers: Wrapper[]): Wrapper {
 
 export function renderWithProviders(ui: ReactElement, { wrappers = [], ...options }: Options = {}): RenderResult {
   return render(ui, { ...options, wrapper: composeWrappers([...defaultWrappers, ...wrappers]) })
+}
+
+/** Renders the app routes (shell included) in a memory router starting at `path`. */
+export function renderRoute(path: string, options: Options = {}): RenderResult {
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  return renderWithProviders(<RouterProvider router={router} />, options)
 }
