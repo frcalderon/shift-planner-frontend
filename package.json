@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api:fetch-spec": "curl -fsSL \"${SPEC_URL:-http://localhost:8080/openapi/v1/shift-planner-api.yaml}\" -o api/shift-planner-api.yaml",
+    "api:types": "openapi-typescript api/shift-planner-api.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
     "react": "^19.2.8",
@@ -26,10 +28,16 @@
     "@vitejs/plugin-react": "^6.1.0",
     "jsdom": "^31.0.1",
     "msw": "^2.15.0",
+    "openapi-typescript": "^7.13.0",
     "oxlint": "^1.79.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vite": "^8.2.2",
     "vitest": "^5.0.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }

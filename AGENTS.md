@@ -20,6 +20,8 @@ and authenticates with Keycloak. `README.md` explains how to run it locally with
 | Lint | `npm run lint` |
 | Build (type check + bundle) | `npm run build` |
 | Preview the build (port 5173) | `npm run preview` |
+| Regenerate API types from `api/shift-planner-api.yaml` | `npm run api:types` |
+| Download the spec from a running backend | `npm run api:fetch-spec` (optional `SPEC_URL`) |
 
 Run `npm run lint`, `npx tsc -b`, `npm test` and `npm run build` before reporting a task as done.
 
@@ -32,7 +34,10 @@ Run `npm run lint`, `npx tsc -b`, `npm test` and `npm run build` before reportin
 
 ## Folder structure
 - `src/domain/`: pure logic, no React. Unit-tested.
-- `src/api/`: HTTP client and generated API types (from the backend OpenAPI spec).
+- `src/api/`: HTTP client and generated API types. `api/shift-planner-api.yaml` is the committed spec snapshot;
+  `src/api/schema.d.ts` is generated from it by `npm run api:types` (never edit by hand; CI fails if stale).
+  Import the aliases from `src/api/types.ts`. To refresh: copy the spec from the backend (or `npm run api:fetch-spec`),
+  run `npm run api:types`, commit both.
 - `src/features/<area>/`: screens, hooks and their tests.
 - `src/components/`, `src/state/`: existing UI and state code (being migrated to the structure above).
 - `src/config.ts`: typed environment access.
