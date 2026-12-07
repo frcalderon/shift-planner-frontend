@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { formatHours } from '../domain/time'
+import { formatDuration } from '../domain/hours'
 import { useAppState } from '../state/context'
 
 type Props = {
@@ -36,7 +36,7 @@ export function WorkerList({
     return state.shifts
       .filter(
         (shift) =>
-          shift.workerId === activeWorker.id,
+          shift.assignmentId === activeWorker.id,
       )
       .reduce(
         (total, shift) =>
@@ -251,7 +251,7 @@ export function WorkerList({
                 Assigned
               </div>
               <div className="text-sm font-semibold text-slate-700">
-                {formatHours(assignedMinutes)}
+                {formatDuration(assignedMinutes)}
               </div>
             </div>
 
@@ -261,7 +261,7 @@ export function WorkerList({
               </div>
               <div className="text-sm font-semibold text-slate-700">
                 {contractMinutes !== null
-                  ? formatHours(contractMinutes)
+                  ? formatDuration(contractMinutes)
                   : '—'}
               </div>
             </div>
@@ -280,7 +280,7 @@ export function WorkerList({
                 }`}
               >
                 {remainingMinutes !== null
-                  ? formatHours(remainingMinutes)
+                  ? formatDuration(remainingMinutes)
                   : '—'}
               </div>
             </div>

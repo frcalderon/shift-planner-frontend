@@ -1,21 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { formatHours, generateCells, timeToMinutes, minutesToTime } from './time'
+import { GRID_MINUTES, MAX_TIME, MINUTES_PER_DAY, formatTime, generateCells, parseTime } from './time'
 
-describe('timeToMinutes / minutesToTime', () => {
-  it('converts "HH:MM" to minutes since midnight', () => {
-    expect(timeToMinutes('09:30')).toBe(570)
-    expect(timeToMinutes('00:00')).toBe(0)
-    expect(timeToMinutes('23:45')).toBe(1425)
+describe('parseTime', () => {
+  it.each([
+    ['00:00', 0],
+    ['09:05', 545],
+    ['09:30', 570],
+    ['23:45', 1425],
+    ['23:59', 1439],
+  ])('accepts %s', (input, expected) => {
+    expect(parseTime(input)).toBe(expected)
   })
 
-  it('converts minutes since midnight to "HH:MM"', () => {
-    expect(minutesToTime(570)).toBe('09:30')
-    expect(minutesToTime(0)).toBe('00:00')
-    expect(minutesToTime(1425)).toBe('23:45')
+  it.each(['9:00', '24:00', '12:60', '09:00:00', '', ' 09:00', '09:00 ', '9:5', 'ab:cd', '-1:00'])(
+    'rejects %j',
+    (input) => {
+      expect(parseTime(input)).toBeNull()
+    },
+  )
+})
+
+describe('formatTime', () => {
+  it('pads hours and minutes', () => {
+    expect(formatTime(0)).toBe('00:00')
+    expect(formatTime(545)).toBe('09:05')
+    expect(formatTime(570)).toBe('09:30')
+    expect(formatTime(1425)).toBe('23:45')
   })
 
-  it('are inverses of each other', () => {
-    expect(minutesToTime(timeToMinutes('14:15'))).toBe('14:15')
+  it('round-trips with parseTime', () => {
+    expect(formatTime(parseTime('14:15')!)).toBe('14:15')
+  })
+})
+
+describe('constants', () => {
+  it('describes the 15-minute grid and the 23:45 limit', () => {
+    expect(GRID_MINUTES).toBe(15)
+    expect(MAX_TIME).toBe(parseTime('23:45'))
+    expect(MINUTES_PER_DAY).toBe(24 * 60)
   })
 })
 
@@ -26,13 +48,5 @@ describe('generateCells', () => {
 
   it('returns an empty list if opens === closes', () => {
     expect(generateCells(600, 600, 15)).toEqual([])
-  })
-})
-
-describe('formatHours', () => {
-  it('converts minutes to hours with a decimal point', () => {
-    expect(formatHours(270)).toBe('4.5 h')
-    expect(formatHours(60)).toBe('1 h')
-    expect(formatHours(0)).toBe('0 h')
   })
 })
