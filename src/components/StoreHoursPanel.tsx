@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { clipShiftsToStore } from '../domain/shifts'
-import { timeToMinutes, minutesToTime } from '../domain/time'
+import { clipShiftsToStore, validateDayHours } from '../domain/shifts'
+import { formatTime, parseTime } from '../domain/time'
 import { DAYS_OF_WEEK, DAY_NAME } from '../domain/types'
 import type { DayOfWeek, WeeklyHours } from '../domain/types'
 import { useAppState } from '../state/context'
@@ -26,9 +26,15 @@ export function StoreHoursPanel() {
     if (!value) return
     const hours = state.store[day]
     if (hours.closed) return
-    const updated = { ...hours, [field]: timeToMinutes(value) }
+    const minutes = parseTime(value)
+    if (minutes === null) return
+    const updated = { ...hours, [field]: minutes }
     if (updated.opens >= updated.closes) {
       setNotice(`${DAY_NAME[day]}: opening time must be before closing time.`)
+      return
+    }
+    if (!validateDayHours(updated)) {
+      setNotice(`${DAY_NAME[day]}: times must be on the 15-minute grid and close by 23:45.`)
       return
     }
     warnIfClipped(day, { ...state.store, [day]: updated })
@@ -76,7 +82,7 @@ export function StoreHoursPanel() {
               <input
                 type="time"
                 step={900}
-                value={hours.closed ? '' : minutesToTime(hours.opens)}
+                value={hours.closed ? '' : formatTime(hours.opens)}
                 disabled={hours.closed}
                 onChange={(event) => changeTime(day, 'opens', event.target.value)}
                 className="rounded border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400"
@@ -86,7 +92,7 @@ export function StoreHoursPanel() {
               <input
                 type="time"
                 step={900}
-                value={hours.closed ? '' : minutesToTime(hours.closes)}
+                value={hours.closed ? '' : formatTime(hours.closes)}
                 disabled={hours.closed}
                 onChange={(event) => changeTime(day, 'closes', event.target.value)}
                 className="rounded border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400"

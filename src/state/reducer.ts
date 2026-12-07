@@ -1,4 +1,11 @@
-import { mergeShifts, clipToStore, clipShiftsToStore, validateShift } from '../domain/shifts'
+import {
+  clipToStore,
+  clipShiftsToStore,
+  planShiftMerge,
+  validateDayHours,
+  validateShift,
+  type MergePlan,
+} from '../domain/shifts'
 import type { AppState, DayHours, DayOfWeek, Worker, Shift, WeeklyHours } from '../domain/types'
 
 export type Action =
@@ -55,34 +62,32 @@ export const INITIAL_STATE: AppState = {
 }
 
 /**
- * Replaces, within `shifts`, every shift of the same worker and day as
- * `next` with the result of merging them with it. This way any shift left
- * overlapping or contiguous after an ADD/MOVE/RESIZE gets merged
- * automatically.
+ * Applies a merge plan: the survivor takes the merged range, absorbed shifts
+ * are dropped. A `null` survivor means the candidate becomes a new shift.
  */
-function integrateShift(shifts: Shift[], next: Shift): Shift[] {
-  const sameDay: Shift[] = []
-  const rest: Shift[] = []
-  for (const shift of shifts) {
-    if (shift.assignmentId === next.assignmentId && shift.day === next.day) {
-      sameDay.push(shift)
-    } else {
-      rest.push(shift)
-    }
-  }
-  return [...rest, ...mergeShifts([...sameDay, next])]
+function applyMerge(
+  shifts: Shift[],
+  plan: MergePlan,
+  create: () => Shift,
+): Shift[] {
+  const { survivorId, range, absorbedIds } = plan
+  if (survivorId === null) return [...shifts, { ...create(), ...range }]
+  return shifts
+    .filter((shift) => !absorbedIds.includes(shift.id))
+    .map((shift) => (shift.id === survivorId ? { ...shift, ...range } : shift))
+}
+
+function sameAssignmentDay(shifts: Shift[], assignmentId: string, day: DayOfWeek): Shift[] {
+  return shifts.filter((shift) => shift.assignmentId === assignmentId && shift.day === day)
 }
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'SET_DAY_HOURS': {
-      if (!Number.isInteger(action.opens) || !Number.isInteger(action.closes)) return state
-      if (action.opens >= action.closes) return state
       if (state.store[action.day].closed) return state
-      const store: WeeklyHours = {
-        ...state.store,
-        [action.day]: { closed: false, opens: action.opens, closes: action.closes },
-      }
+      const updated: DayHours = { closed: false, opens: action.opens, closes: action.closes }
+      if (!validateDayHours(updated)) return state
+      const store: WeeklyHours = { ...state.store, [action.day]: updated }
       const { shifts } = clipShiftsToStore(state.shifts, store)
       return { ...state, store, shifts }
     }
@@ -128,17 +133,20 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'ADD_SHIFT': {
       if (!validateShift(action)) return state
-      const hours = state.store[action.day]
-      const clipped = clipToStore(action, hours)
+      const clipped = clipToStore(action, state.store[action.day])
       if (!clipped) return state
-      const next: Shift = {
+      const plan = planShiftMerge(
+        sameAssignmentDay(state.shifts, action.assignmentId, action.day),
+        clipped,
+      )
+      const shifts = applyMerge(state.shifts, plan, () => ({
         id: generateId(),
         assignmentId: action.assignmentId,
         day: action.day,
         version: 0,
         ...clipped,
-      }
-      return { ...state, shifts: integrateShift(state.shifts, next) }
+      }))
+      return { ...state, shifts }
     }
 
     case 'MOVE_SHIFT':
@@ -146,12 +154,13 @@ export function reducer(state: AppState, action: Action): AppState {
       const existing = state.shifts.find((shift) => shift.id === action.id)
       if (!existing) return state
       if (!validateShift(action)) return state
-      const hours = state.store[existing.day]
-      const clipped = clipToStore(action, hours)
+      const clipped = clipToStore(action, state.store[existing.day])
       if (!clipped) return state
-      const withoutThis = state.shifts.filter((shift) => shift.id !== action.id)
-      const updated: Shift = { ...existing, ...clipped }
-      return { ...state, shifts: integrateShift(withoutThis, updated) }
+      const plan = planShiftMerge(
+        sameAssignmentDay(state.shifts, existing.assignmentId, existing.day),
+        { id: existing.id, ...clipped },
+      )
+      return { ...state, shifts: applyMerge(state.shifts, plan, () => existing) }
     }
 
     case 'DELETE_SHIFT': {

@@ -1,6 +1,9 @@
 /** Minutes since midnight, or a duration in minutes (integers). */
 export type Minutes = number
 
+/** Decimal hours with 2 places (server/contract hours, e.g. contracted hours). */
+export type Hours = number
+
 /** ISO day of week: 1 = Monday … 7 = Sunday. */
 export type DayOfWeek = 1 | 2 | 3 | 4 | 5 | 6 | 7
 

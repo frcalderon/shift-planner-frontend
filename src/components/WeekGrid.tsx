@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { generateCells, minutesToTime } from '../domain/time'
+import { formatTime, generateCells } from '../domain/time'
 import { DAYS_OF_WEEK, DAY_NAME } from '../domain/types'
 import { useAppState } from '../state/context'
 import { DayColumn } from './DayColumn'
@@ -95,7 +95,7 @@ export function WeekGrid({ activeWorkerId }: Props) {
                   top: ((minute - minOpen) / step) * CELL_HEIGHT,
                 }}
               >
-                {minutesToTime(minute)}
+                {formatTime(minute)}
               </div>
             ) : null,
           )}

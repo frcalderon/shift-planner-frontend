@@ -1,4 +1,5 @@
-import { formatHours, minutesToTime } from '../domain/time'
+import { formatDuration } from '../domain/hours'
+import { formatTime } from '../domain/time'
 import type { Shift } from '../domain/types'
 import { useAppState } from '../state/context'
 
@@ -74,12 +75,12 @@ export function ShiftBlock({
       </span>
 
       <span className="pointer-events-none truncate text-[10px] leading-tight">
-        {minutesToTime(shift.start)} – {minutesToTime(shift.end)}
+        {formatTime(shift.start)} – {formatTime(shift.end)}
       </span>
 
       {!compact && (
         <span className="pointer-events-none truncate text-[10px] leading-tight opacity-80">
-          {formatHours(shift.end - shift.start)}
+          {formatDuration(shift.end - shift.start)}
         </span>
       )}
 
