@@ -14,6 +14,7 @@ jobs:
   close-issues:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Close referenced issues
         env:
@@ -34,7 +35,7 @@ jobs:
             exit 0
           fi
           for issue in $issues; do
-            if [ "$(gh issue view "$issue" --json state --jq .state)" = "OPEN" ]; then
+            if [ "$(gh issue view "$issue" --json state --jq .state 2>/dev/null || true)" = "OPEN" ]; then
               gh issue close "$issue" --reason completed --comment "Closed by #$PR_NUMBER (merged into develop)."
             else
               echo "Issue #$issue already closed"
