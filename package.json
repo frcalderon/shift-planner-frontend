@@ -13,6 +13,7 @@
     "api:types": "openapi-typescript api/shift-planner-api.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
+    "keycloak-js": "^26.2.5",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "^8.5.3"
