@@ -40,3 +40,6 @@ export const DAY_NAME: Record<DayId, string> = {
   5: 'Saturday',
   6: 'Sunday',
 }
+
+/** ISO day of week: 1 = Monday … 7 = Sunday. */
+export type DayOfWeek = 1 | 2 | 3 | 4 | 5 | 6 | 7
