@@ -1,7 +1,7 @@
 import { Link, Navigate, useParams } from 'react-router'
 import { useEffect } from 'react'
 import { LocalPlanner } from './LocalPlanner'
-import { currentIsoWeek } from './isoWeek'
+import { currentIsoWeek } from '../domain/isoWeek'
 import { readLastStoreId, saveLastStoreId } from './lastStore'
 
 // Placeholder screens; the real ones arrive with the stores/employees/planner issues.

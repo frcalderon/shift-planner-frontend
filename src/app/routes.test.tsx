@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { renderRoute } from '../test/render'
-import { currentIsoWeek } from './isoWeek'
+import { currentIsoWeek } from '../domain/isoWeek'
 import { LAST_STORE_KEY } from './lastStore'
 
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name, level: 1 })
