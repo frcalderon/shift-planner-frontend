@@ -4,8 +4,8 @@ import type { Shift } from './types'
 
 const h = (hours: number) => hours * 60
 
-function shift(id: string, startHour: number, endHour: number, workerId = 'w1'): Shift {
-  return { id, workerId, day: 0, start: h(startHour), end: h(endHour) }
+function shift(id: string, startHour: number, endHour: number, assignmentId = 'w1'): Shift {
+  return { id, assignmentId, version: 0, day: 1, start: h(startHour), end: h(endHour) }
 }
 
 function layoutOf(shifts: Shift[]) {

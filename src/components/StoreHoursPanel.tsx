@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { clipShiftsToStore } from '../domain/shifts'
 import { timeToMinutes, minutesToTime } from '../domain/time'
-import { DAYS, DAY_NAME } from '../domain/types'
-import type { DayId, DayHours } from '../domain/types'
+import { DAYS_OF_WEEK, DAY_NAME } from '../domain/types'
+import type { DayOfWeek, WeeklyHours } from '../domain/types'
 import { useAppState } from '../state/context'
 
-function describeClip(day: DayId, count: number): string {
+function describeClip(day: DayOfWeek, count: number): string {
   const shiftOrShifts = count === 1 ? 'shift' : 'shifts'
   const verb = count === 1 ? 'was' : 'were'
   return `${DAY_NAME[day]}: ${count} ${shiftOrShifts} ${verb} clipped to the new hours.`
@@ -15,16 +15,17 @@ export function StoreHoursPanel() {
   const { state, dispatch } = useAppState()
   const [notice, setNotice] = useState<string | null>(null)
 
-  function warnIfClipped(day: DayId, hypotheticalStore: Record<DayId, DayHours>) {
+  function warnIfClipped(day: DayOfWeek, hypotheticalStore: WeeklyHours) {
     const { affected } = clipShiftsToStore(state.shifts, hypotheticalStore)
     if (affected.length > 0) {
       setNotice(describeClip(day, affected.length))
     }
   }
 
-  function changeTime(day: DayId, field: 'opens' | 'closes', value: string) {
+  function changeTime(day: DayOfWeek, field: 'opens' | 'closes', value: string) {
     if (!value) return
     const hours = state.store[day]
+    if (hours.closed) return
     const updated = { ...hours, [field]: timeToMinutes(value) }
     if (updated.opens >= updated.closes) {
       setNotice(`${DAY_NAME[day]}: opening time must be before closing time.`)
@@ -34,10 +35,10 @@ export function StoreHoursPanel() {
     dispatch({ type: 'SET_DAY_HOURS', day, opens: updated.opens, closes: updated.closes })
   }
 
-  function toggleClosed(day: DayId) {
+  function toggleClosed(day: DayOfWeek) {
     const hours = state.store[day]
     if (!hours.closed) {
-      warnIfClipped(day, { ...state.store, [day]: { ...hours, closed: true } })
+      warnIfClipped(day, { ...state.store, [day]: { closed: true } })
     }
     dispatch({ type: 'TOGGLE_DAY_CLOSED', day })
   }
@@ -61,7 +62,7 @@ export function StoreHoursPanel() {
       )}
 
       <div className="space-y-1.5">
-        {DAYS.map((day) => {
+        {DAYS_OF_WEEK.map((day) => {
           const hours = state.store[day]
           return (
             <div key={day} className="flex flex-wrap items-center gap-3 text-sm">
@@ -75,7 +76,7 @@ export function StoreHoursPanel() {
               <input
                 type="time"
                 step={900}
-                value={minutesToTime(hours.opens)}
+                value={hours.closed ? '' : minutesToTime(hours.opens)}
                 disabled={hours.closed}
                 onChange={(event) => changeTime(day, 'opens', event.target.value)}
                 className="rounded border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400"
@@ -85,7 +86,7 @@ export function StoreHoursPanel() {
               <input
                 type="time"
                 step={900}
-                value={minutesToTime(hours.closes)}
+                value={hours.closed ? '' : minutesToTime(hours.closes)}
                 disabled={hours.closed}
                 onChange={(event) => changeTime(day, 'closes', event.target.value)}
                 className="rounded border border-slate-300 px-2 py-1 disabled:bg-slate-100 disabled:text-slate-400"

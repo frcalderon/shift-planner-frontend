@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { generateCells, minutesToTime } from '../domain/time'
-import { DAYS, DAY_NAME } from '../domain/types'
+import { DAYS_OF_WEEK, DAY_NAME } from '../domain/types'
 import { useAppState } from '../state/context'
 import { DayColumn } from './DayColumn'
 
@@ -15,10 +15,19 @@ export function WeekGrid({ activeWorkerId }: Props) {
   const step = state.granularityMin
 
   // Time axis shared by the 7 columns: from the week's earliest opening to
-  // its latest closing, so every day lines up.
+  // its latest closing (closed days are ignored), so every day lines up.
   const { minOpen, maxClose } = useMemo(() => {
-    const opens = DAYS.map((day) => state.store[day].opens)
-    const closes = DAYS.map((day) => state.store[day].closes)
+    const opens: number[] = []
+    const closes: number[] = []
+    for (const day of DAYS_OF_WEEK) {
+      const hours = state.store[day]
+      if (hours.closed) continue
+      opens.push(hours.opens)
+      closes.push(hours.closes)
+    }
+
+    // Every day closed: fall back to the default range so the grid still renders.
+    if (opens.length === 0) return { minOpen: 570, maxClose: 1260 }
 
     return {
       minOpen: Math.min(...opens),
@@ -67,7 +76,7 @@ export function WeekGrid({ activeWorkerId }: Props) {
       <div className="grid min-w-[900px] grid-cols-[56px_repeat(7,minmax(0,1fr))]">
         <div />
 
-        {DAYS.map((day) => (
+        {DAYS_OF_WEEK.map((day) => (
           <div
             key={day}
             className="pb-1 text-center text-xs font-medium text-slate-500"
@@ -92,7 +101,7 @@ export function WeekGrid({ activeWorkerId }: Props) {
           )}
         </div>
 
-        {DAYS.map((day) => (
+        {DAYS_OF_WEEK.map((day) => (
           <DayColumn
             key={day}
             day={day}

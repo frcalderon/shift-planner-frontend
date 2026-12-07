@@ -3,14 +3,14 @@ import { daysOff, workedDays, hoursPerDay, storeHoursPerDay, weekHours, storeTot
 import type { Shift } from './types'
 
 function shift(partial: Partial<Shift>): Shift {
-  return { id: 't', workerId: 'w', day: 0, start: 0, end: 0, ...partial }
+  return { id: 't', assignmentId: 'w', version: 0, day: 1, start: 0, end: 0, ...partial }
 }
 
 const shifts: Shift[] = [
-  shift({ id: '1', workerId: 'ana', day: 0, start: 570, end: 840 }), // 4.5h Monday
-  shift({ id: '2', workerId: 'ana', day: 1, start: 600, end: 1020 }), // 7h Tuesday
-  shift({ id: '3', workerId: 'ana', day: 1, start: 1020, end: 1080 }), // 1h Tuesday (split)
-  shift({ id: '4', workerId: 'bea', day: 2, start: 600, end: 960 }), // 6h Wednesday
+  shift({ id: '1', assignmentId: 'ana', day: 1, start: 570, end: 840 }), // 4.5h Monday
+  shift({ id: '2', assignmentId: 'ana', day: 2, start: 600, end: 1020 }), // 7h Tuesday
+  shift({ id: '3', assignmentId: 'ana', day: 2, start: 1020, end: 1080 }), // 1h Tuesday (split)
+  shift({ id: '4', assignmentId: 'bea', day: 3, start: 600, end: 960 }), // 6h Wednesday
 ]
 
 describe('weekHours', () => {
@@ -38,8 +38,8 @@ describe('workedDays / daysOff', () => {
 
 describe('hoursPerDay', () => {
   it('sums only that day\'s shifts (includes a split shift)', () => {
-    expect(hoursPerDay('ana', 1, shifts)).toBeCloseTo(8)
-    expect(hoursPerDay('ana', 2, shifts)).toBe(0)
+    expect(hoursPerDay('ana', 2, shifts)).toBeCloseTo(8)
+    expect(hoursPerDay('ana', 3, shifts)).toBe(0)
   })
 })
 
@@ -49,7 +49,7 @@ describe('store totals', () => {
   })
 
   it('storeHoursPerDay sums all workers for that day', () => {
-    expect(storeHoursPerDay(1, shifts)).toBeCloseTo(8)
-    expect(storeHoursPerDay(2, shifts)).toBeCloseTo(6)
+    expect(storeHoursPerDay(2, shifts)).toBeCloseTo(8)
+    expect(storeHoursPerDay(3, shifts)).toBeCloseTo(6)
   })
 })

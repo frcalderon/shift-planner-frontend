@@ -1,10 +1,10 @@
 import type { AppState } from '../domain/types'
 
 const STORAGE_KEY = 'shift-planner:state'
-const SUPPORTED_VERSION = 1
+const SUPPORTED_VERSION = 2
 
 /** Loads the state from localStorage. Returns `null` if there is nothing,
- * it's corrupted, or it belongs to a version this app can't migrate yet. */
+ * it's corrupted, or it belongs to a version this app can't migrate (v1 is discarded). */
 export function loadState(): AppState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)

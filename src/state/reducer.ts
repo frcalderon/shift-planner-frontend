@@ -1,13 +1,13 @@
 import { mergeShifts, clipToStore, clipShiftsToStore, validateShift } from '../domain/shifts'
-import type { DayId, AppState, DayHours, Worker, Shift } from '../domain/types'
+import type { AppState, DayHours, DayOfWeek, Worker, Shift, WeeklyHours } from '../domain/types'
 
 export type Action =
-  | { type: 'SET_DAY_HOURS'; day: DayId; opens: number; closes: number }
-  | { type: 'TOGGLE_DAY_CLOSED'; day: DayId }
+  | { type: 'SET_DAY_HOURS'; day: DayOfWeek; opens: number; closes: number }
+  | { type: 'TOGGLE_DAY_CLOSED'; day: DayOfWeek }
   | { type: 'ADD_WORKER'; name: string; contractHours?: number }
   | { type: 'RENAME_WORKER'; id: string; name: string }
   | { type: 'DELETE_WORKER'; id: string }
-  | { type: 'ADD_SHIFT'; workerId: string; day: DayId; start: number; end: number }
+  | { type: 'ADD_SHIFT'; assignmentId: string; day: DayOfWeek; start: number; end: number }
   | { type: 'MOVE_SHIFT'; id: string; start: number; end: number }
   | { type: 'RESIZE_SHIFT'; id: string; start: number; end: number }
   | { type: 'DELETE_SHIFT'; id: string }
@@ -34,20 +34,20 @@ function generateId(): string {
   return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-const DEFAULT_STORE_HOURS: DayHours = { closed: false, opens: 570, closes: 1260 } // 09:30–21:00
+const DEFAULT_STORE_HOURS = { closed: false, opens: 570, closes: 1260 } as const // 09:30–21:00
 
-export const INITIAL_HOURS: Record<DayId, DayHours> = {
-  0: { ...DEFAULT_STORE_HOURS },
+export const INITIAL_HOURS: WeeklyHours = {
   1: { ...DEFAULT_STORE_HOURS },
   2: { ...DEFAULT_STORE_HOURS },
   3: { ...DEFAULT_STORE_HOURS },
   4: { ...DEFAULT_STORE_HOURS },
-  5: { closed: false, opens: 600, closes: 1200 }, // Saturday 10:00–20:00
-  6: { closed: true, opens: 600, closes: 1200 }, // Sunday closed
+  5: { ...DEFAULT_STORE_HOURS },
+  6: { closed: false, opens: 600, closes: 1200 }, // Saturday 10:00–20:00
+  7: { closed: true }, // Sunday closed
 }
 
 export const INITIAL_STATE: AppState = {
-  version: 1,
+  version: 2,
   granularityMin: 15,
   store: INITIAL_HOURS,
   workers: [],
@@ -64,7 +64,7 @@ function integrateShift(shifts: Shift[], next: Shift): Shift[] {
   const sameDay: Shift[] = []
   const rest: Shift[] = []
   for (const shift of shifts) {
-    if (shift.workerId === next.workerId && shift.day === next.day) {
+    if (shift.assignmentId === next.assignmentId && shift.day === next.day) {
       sameDay.push(shift)
     } else {
       rest.push(shift)
@@ -78,9 +78,10 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'SET_DAY_HOURS': {
       if (!Number.isInteger(action.opens) || !Number.isInteger(action.closes)) return state
       if (action.opens >= action.closes) return state
-      const store: Record<DayId, DayHours> = {
+      if (state.store[action.day].closed) return state
+      const store: WeeklyHours = {
         ...state.store,
-        [action.day]: { ...state.store[action.day], opens: action.opens, closes: action.closes },
+        [action.day]: { closed: false, opens: action.opens, closes: action.closes },
       }
       const { shifts } = clipShiftsToStore(state.shifts, store)
       return { ...state, store, shifts }
@@ -88,10 +89,8 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'TOGGLE_DAY_CLOSED': {
       const currentDay = state.store[action.day]
-      const store: Record<DayId, DayHours> = {
-        ...state.store,
-        [action.day]: { ...currentDay, closed: !currentDay.closed },
-      }
+      const nextDay: DayHours = currentDay.closed ? { ...DEFAULT_STORE_HOURS } : { closed: true }
+      const store: WeeklyHours = { ...state.store, [action.day]: nextDay }
       const { shifts } = clipShiftsToStore(state.shifts, store)
       return { ...state, store, shifts }
     }
@@ -123,7 +122,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         workers: state.workers.filter((worker) => worker.id !== action.id),
-        shifts: state.shifts.filter((shift) => shift.workerId !== action.id),
+        shifts: state.shifts.filter((shift) => shift.assignmentId !== action.id),
       }
     }
 
@@ -134,8 +133,9 @@ export function reducer(state: AppState, action: Action): AppState {
       if (!clipped) return state
       const next: Shift = {
         id: generateId(),
-        workerId: action.workerId,
+        assignmentId: action.assignmentId,
         day: action.day,
+        version: 0,
         ...clipped,
       }
       return { ...state, shifts: integrateShift(state.shifts, next) }

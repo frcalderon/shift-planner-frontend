@@ -3,7 +3,7 @@ import { mergeShifts, clipToStore, clipShiftsToStore, validateShift } from './sh
 import type { DayHours, Shift } from './types'
 
 function shift(partial: Partial<Shift>): Shift {
-  return { id: 't', workerId: 'w', day: 0, start: 0, end: 0, ...partial }
+  return { id: 't', assignmentId: 'w', version: 0, day: 1, start: 0, end: 0, ...partial }
 }
 
 describe('validateShift', () => {
@@ -20,7 +20,7 @@ describe('validateShift', () => {
 
 describe('clipToStore', () => {
   const open: DayHours = { closed: false, opens: 570, closes: 1260 }
-  const closed: DayHours = { closed: true, opens: 570, closes: 1260 }
+  const closed: DayHours = { closed: true }
 
   it('returns null if the day is closed', () => {
     expect(clipToStore({ start: 600, end: 700 }, closed)).toBeNull()
@@ -68,22 +68,22 @@ describe('mergeShifts', () => {
 
 describe('clipShiftsToStore', () => {
   it('clips shifts that overflow the new hours and marks the affected ones', () => {
-    const store = { 5: { closed: false, opens: 600, closes: 1080 } } as never // Saturday until 18:00
+    const store = { 6: { closed: false, opens: 600, closes: 1080 } } as never // Saturday until 18:00
     const shifts = [
-      shift({ id: 'a', day: 5, start: 600, end: 900 }), // within range
-      shift({ id: 'b', day: 5, start: 1000, end: 1200 }), // clipped to 1080
+      shift({ id: 'a', day: 6, start: 600, end: 900 }), // within range
+      shift({ id: 'b', day: 6, start: 1000, end: 1200 }), // clipped to 1080
     ]
     const result = clipShiftsToStore(shifts, store)
     expect(result.shifts).toEqual([
-      shift({ id: 'a', day: 5, start: 600, end: 900 }),
-      shift({ id: 'b', day: 5, start: 1000, end: 1080 }),
+      shift({ id: 'a', day: 6, start: 600, end: 900 }),
+      shift({ id: 'b', day: 6, start: 1000, end: 1080 }),
     ])
     expect(result.affected.map((s) => s.id)).toEqual(['b'])
   })
 
   it('removes the shifts of a day that is marked as closed', () => {
-    const store = { 6: { closed: true, opens: 600, closes: 1200 } } as never
-    const shifts = [shift({ id: 'a', day: 6, start: 600, end: 700 })]
+    const store = { 7: { closed: true } } as never
+    const shifts = [shift({ id: 'a', day: 7, start: 600, end: 700 })]
     const result = clipShiftsToStore(shifts, store)
     expect(result.shifts).toEqual([])
     expect(result.affected.map((s) => s.id)).toEqual(['a'])

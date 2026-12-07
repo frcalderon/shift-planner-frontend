@@ -36,7 +36,7 @@ export function WorkerList({
     return state.shifts
       .filter(
         (shift) =>
-          shift.workerId === activeWorker.id,
+          shift.assignmentId === activeWorker.id,
       )
       .reduce(
         (total, shift) =>

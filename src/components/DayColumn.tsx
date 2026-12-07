@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { DayId, DayHours, Worker, Shift } from '../domain/types'
+import type { DayOfWeek, DayHours, Worker, Shift } from '../domain/types'
 import { useAppState } from '../state/context'
 import { calculateShiftLayout } from '../domain/shiftLayout'
 import { ShiftBlock } from './ShiftBlock'
@@ -33,7 +33,7 @@ type Drag =
     })
 
 type Props = {
-  day: DayId
+  day: DayOfWeek
   hours: DayHours
   shifts: Shift[]
   workers: Worker[]
@@ -164,7 +164,7 @@ export function DayColumn({
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!drag) return
+    if (!drag || hours.closed) return
 
     const y = event.clientY - event.currentTarget.getBoundingClientRect().top
 
@@ -262,7 +262,7 @@ export function DayColumn({
     if (drag.mode === 'create') {
       dispatch({
         type: 'ADD_SHIFT',
-        workerId: activeWorkerId,
+        assignmentId: activeWorkerId,
         day,
         start: drag.previewStart,
         end: drag.previewEnd,
@@ -343,7 +343,7 @@ export function DayColumn({
       {shiftLayout
         .filter(({ shift }) => shift.id !== draggedId)
         .map(({ shift, left, width }) => {
-          const worker = workersById.get(shift.workerId)
+          const worker = workersById.get(shift.assignmentId)
 
           if (!worker) return null
 

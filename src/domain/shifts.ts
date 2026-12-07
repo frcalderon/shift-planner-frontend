@@ -1,4 +1,4 @@
-import type { DayId, DayHours, Shift } from './types'
+import type { DayHours, Shift, WeeklyHours } from './types'
 
 /** A shift is valid if it has integer minutes and starts before it ends. */
 export function validateShift(shift: { start: number; end: number }): boolean {
@@ -59,7 +59,7 @@ export type ClipResult = {
  */
 export function clipShiftsToStore(
   shifts: Shift[],
-  store: Record<DayId, DayHours>,
+  store: WeeklyHours,
 ): ClipResult {
   const result: Shift[] = []
   const affected: Shift[] = []
