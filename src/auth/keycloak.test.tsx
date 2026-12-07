@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeKeycloak, epochSeconds } from '../test/fakeKeycloak'
-import { getAccessToken, getKeycloak, initKeycloak, msUntilRefresh, resetKeycloak, setKeycloakFactory } from './keycloak'
+import {
+  AuthUnavailableError,
+  getAccessToken,
+  getKeycloak,
+  initKeycloak,
+  isSessionGone,
+  msUntilRefresh,
+  resetKeycloak,
+  SessionExpiredError,
+  setKeycloakFactory,
+} from './keycloak'
 
 afterEach(() => setKeycloakFactory())
 
@@ -36,6 +46,17 @@ describe('initKeycloak', () => {
     })
   })
 
+  it('arms the onTokenExpired backup before init, so it covers the first token', async () => {
+    const fake = createFakeKeycloak()
+    let handlerAtInit: unknown
+    fake.init.mockImplementation(async () => {
+      handlerAtInit = fake.onTokenExpired
+      return true
+    })
+    await initKeycloak(fake)
+    expect(handlerAtInit).toBeTypeOf('function')
+  })
+
   it('forgets a failed init so it can be retried', async () => {
     const fake = createFakeKeycloak({ init: async () => Promise.reject(new Error('down')) })
     await expect(initKeycloak(fake)).rejects.toThrow('down')
@@ -56,13 +77,55 @@ describe('getAccessToken', () => {
     expect(fake.updateToken).toHaveBeenCalledWith(30)
   })
 
-  it('redirects to login with the current URL when the session cannot be renewed', async () => {
+  it('redirects to login (once) with the current URL when the refresh token has expired', async () => {
     window.history.replaceState(null, '', '/stores/s1?tab=hours')
     const fake = createFakeKeycloak()
+    await fake.init()
+    fake.refreshTokenParsed = { exp: epochSeconds(-1) }
     fake.updateToken.mockRejectedValue(new Error('expired'))
     setKeycloakFactory(() => fake)
-    await expect(getAccessToken()).rejects.toThrow(/expired/)
+
+    const results = await Promise.allSettled([getAccessToken(), getAccessToken()])
+    for (const result of results) {
+      expect(result.status).toBe('rejected')
+      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(SessionExpiredError)
+    }
+    expect(fake.login).toHaveBeenCalledTimes(1)
     expect(fake.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/stores/s1?tab=hours` })
+  })
+
+  it('redirects to login when the token endpoint rejected the refresh token', async () => {
+    const fake = createFakeKeycloak()
+    await fake.init()
+    fake.updateToken.mockImplementation(async () => {
+      fake.expireSession()
+      throw new Error('400')
+    })
+    setKeycloakFactory(() => fake)
+    await expect(getAccessToken()).rejects.toBeInstanceOf(SessionExpiredError)
+    expect(fake.login).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the session and throws AuthUnavailableError on transient failures', async () => {
+    const fake = createFakeKeycloak()
+    await fake.init()
+    fake.updateToken.mockRejectedValue(new TypeError('Failed to fetch'))
+    setKeycloakFactory(() => fake)
+    await expect(getAccessToken()).rejects.toBeInstanceOf(AuthUnavailableError)
+    expect(fake.login).not.toHaveBeenCalled()
+  })
+})
+
+describe('isSessionGone', () => {
+  it('is true without a refresh token or when it has expired, false otherwise', async () => {
+    const fake = createFakeKeycloak()
+    expect(isSessionGone(fake)).toBe(true)
+    await fake.init()
+    expect(isSessionGone(fake)).toBe(false)
+    fake.refreshTokenParsed = { exp: epochSeconds(-5) }
+    expect(isSessionGone(fake)).toBe(true)
+    fake.refreshTokenParsed = {}
+    expect(isSessionGone(fake)).toBe(false)
   })
 })
 

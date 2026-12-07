@@ -7,6 +7,8 @@ export type FakeKeycloak = KeycloakClient & {
   login: ReturnType<typeof vi.fn<KeycloakClient['login']>>
   logout: ReturnType<typeof vi.fn<KeycloakClient['logout']>>
   updateToken: ReturnType<typeof vi.fn<KeycloakClient['updateToken']>>
+  /** Simulates the token endpoint rejecting the refresh token (keycloak-js clears the tokens). */
+  expireSession: () => void
   /** Simulates a successful token refresh: new token/claims, then `onAuthRefreshSuccess`. */
   refreshTo: (token: string, claims?: KeycloakTokenParsed) => void
 }
@@ -35,6 +37,8 @@ export function createFakeKeycloak(options: Options = {}): FakeKeycloak {
   const fake = {
     token: undefined,
     tokenParsed: undefined,
+    refreshToken: undefined,
+    refreshTokenParsed: undefined,
     timeSkew: 0,
     onTokenExpired: undefined,
     onAuthRefreshSuccess: undefined,
@@ -45,12 +49,20 @@ export function createFakeKeycloak(options: Options = {}): FakeKeycloak {
       (async () => {
         fake.token = options.token ?? 'access-token-1'
         fake.tokenParsed = options.tokenParsed ?? defaultClaims()
+        fake.refreshToken = 'refresh-token-1'
+        fake.refreshTokenParsed = { exp: epochSeconds(1800) }
         return true
       }),
   )
   fake.login = vi.fn<KeycloakClient['login']>(async () => {})
   fake.logout = vi.fn<KeycloakClient['logout']>(async () => {})
   fake.updateToken = vi.fn<KeycloakClient['updateToken']>(async () => false)
+  fake.expireSession = () => {
+    fake.token = undefined
+    fake.tokenParsed = undefined
+    fake.refreshToken = undefined
+    fake.refreshTokenParsed = undefined
+  }
   fake.refreshTo = (token, claims = { ...defaultClaims() }) => {
     fake.token = token
     fake.tokenParsed = claims

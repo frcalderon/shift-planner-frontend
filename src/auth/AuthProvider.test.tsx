@@ -119,7 +119,7 @@ describe('AuthProvider', () => {
     expect(screen.getByLabelText('Roles')).toHaveTextContent('MANAGER')
 
     await userEvent.click(screen.getByRole('button', { name: 'Logout' }))
-    expect(fake.logout).toHaveBeenCalledWith({ redirectUri: window.location.origin })
+    expect(fake.logout).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/` })
   })
 })
 
@@ -166,14 +166,65 @@ describe('AuthProvider token refresh', () => {
     expect(fake.updateToken).toHaveBeenCalledWith(30)
   })
 
-  it('redirects to login preserving the current URL when the refresh fails', async () => {
+  it('reschedules from the current token when updateToken resolves false', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    window.history.replaceState(null, '', '/employees/e7')
     const fake = createFakeKeycloak()
-    fake.updateToken.mockRejectedValue(new Error('refresh token expired'))
+    await renderAuthenticated(fake)
+    // E.g. getAccessToken refreshed meanwhile through another path: the token is valid for 300 s again.
+    fake.updateToken.mockImplementation(async () => {
+      fake.tokenParsed = { ...defaultClaims(), exp: epochSeconds(300) }
+      return false
+    })
+
+    await act(async () => vi.advanceTimersByTime(275_000))
+    expect(fake.updateToken).toHaveBeenCalledTimes(1)
+    await act(async () => vi.advanceTimersByTime(274_000))
+    expect(fake.updateToken).toHaveBeenCalledTimes(1)
+    await act(async () => vi.advanceTimersByTime(1_000))
+    expect(fake.updateToken).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the session and retries with backoff on transient refresh failures', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const fake = createFakeKeycloak()
+    fake.updateToken.mockRejectedValue(new TypeError('Failed to fetch'))
     await renderAuthenticated(fake)
 
     await act(async () => vi.advanceTimersByTime(275_000))
+    expect(fake.updateToken).toHaveBeenCalledTimes(1)
+    // Retries after 5 s, 15 s, 30 s, then every 30 s.
+    for (const [delay, calls] of [[5_000, 2], [15_000, 3], [30_000, 4], [30_000, 5]] as const) {
+      await act(async () => vi.advanceTimersByTime(delay - 1))
+      expect(fake.updateToken).toHaveBeenCalledTimes(calls - 1)
+      await act(async () => vi.advanceTimersByTime(1))
+      expect(fake.updateToken).toHaveBeenCalledTimes(calls)
+    }
+    expect(fake.login).not.toHaveBeenCalled()
+    expect(screen.getByText(/^manager /)).toBeInTheDocument()
+
+    // Keycloak is back: the next retry succeeds and the normal schedule resumes.
+    fake.updateToken.mockImplementation(async () => {
+      fake.refreshTo('access-token-2')
+      return true
+    })
+    await act(async () => vi.advanceTimersByTime(30_000))
+    expect(fake.updateToken).toHaveBeenCalledTimes(6)
+    await act(async () => vi.advanceTimersByTime(274_000))
+    expect(fake.updateToken).toHaveBeenCalledTimes(6)
+  })
+
+  it('redirects to login preserving the current URL when the refresh token is rejected', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    window.history.replaceState(null, '', '/employees/e7')
+    const fake = createFakeKeycloak()
+    fake.updateToken.mockImplementation(async () => {
+      fake.expireSession()
+      throw new Error('400 invalid_grant')
+    })
+    await renderAuthenticated(fake)
+
+    await act(async () => vi.advanceTimersByTime(275_000))
+    expect(fake.login).toHaveBeenCalledTimes(1)
     expect(fake.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/employees/e7` })
   })
 
@@ -189,7 +240,7 @@ describe('AuthProvider token refresh', () => {
     await flush()
     unmount()
     await act(async () => vi.advanceTimersByTime(600_000))
+    await act(async () => fake.onTokenExpired?.())
     expect(fake.updateToken).not.toHaveBeenCalled()
-    expect(fake.onTokenExpired).toBeUndefined()
   })
 })

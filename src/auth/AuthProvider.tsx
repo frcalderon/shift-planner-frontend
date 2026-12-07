@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [client])
 
   const logout = useCallback(() => {
-    void client?.logout({ redirectUri: window.location.origin })
+    void client?.logout({ redirectUri: `${window.location.origin}/` })
   }, [client])
 
   const tokenParsed = state.status === 'authenticated' ? state.tokenParsed : undefined
