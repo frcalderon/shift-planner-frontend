@@ -15,11 +15,6 @@ function Placeholder({ title, children }: { title: string; children?: React.Reac
   )
 }
 
-export function StoreHoursPage() {
-  const { storeId } = useParams()
-  return <Placeholder title={`Default opening hours of store ${storeId}`} />
-}
-
 export function WeekPlannerPage() {
   const { storeId, year, week } = useParams()
   useEffect(() => {

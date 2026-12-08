@@ -79,7 +79,6 @@ describe('routing', () => {
 
   it.each([
     ['/stores/s1', 'Downtown'],
-    ['/stores/s1/hours', 'Default opening hours of store s1'],
   ])('renders param route %s', async (path, title) => {
     renderRoute(path)
     expect(await heading(title)).toBeInTheDocument()
