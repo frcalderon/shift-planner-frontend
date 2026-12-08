@@ -1,12 +1,23 @@
-import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { DayId, DayHours, Worker, Shift } from '../domain/types'
-import { useAppState } from '../state/context'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+import type { DayOfWeek, DayHours, Shift } from '../domain/types'
+import { DAY_NAME } from '../domain/types'
+import { formatTime } from '../domain/time'
 import { calculateShiftLayout } from '../domain/shiftLayout'
+import type { DragPreview, EditIntent, GridLane } from './gridTypes'
 import { ShiftBlock } from './ShiftBlock'
 
 type DragBase = {
   previewStart: number
   previewEnd: number
+  /** Assignment the dragged range belongs to (the active one when creating). */
+  assignmentId: string
 }
 
 type Drag =
@@ -33,16 +44,31 @@ type Drag =
     })
 
 type Props = {
-  day: DayId
+  day: DayOfWeek
   hours: DayHours
   shifts: Shift[]
-  workers: Worker[]
-  activeWorkerId: string
+  lanes: GridLane[]
+  /** Painting on the background creates shifts for this assignment; none disables creation. */
+  activeAssignmentId: string | null
   minOpen: number
   step: number
   cellHeight: number
   rows: number
+  /** No pointer interaction at all (also when `onIntent` is missing). */
+  readOnly?: boolean
+  pendingShiftIds?: ReadonlySet<string>
+  onIntent?: (intent: EditIntent) => void
+  onPreviewChange?: (preview: DragPreview) => void
+  /** False turns the preview red and cancels the drop. */
+  validatePreview?: (preview: NonNullable<DragPreview>) => boolean
+  /** Called with the preview of a drop cancelled because `validatePreview` refused it (to explain why). */
+  onDropRejected?: (preview: NonNullable<DragPreview>) => void
+  /** Id of the element that explains the keyboard commands (referenced by the focusable blocks). */
+  keyboardHelpId?: string
 }
+
+/** Length of the shift Enter creates on an empty cell. */
+const KEYBOARD_SHIFT_MINUTES = 60
 
 /** Row (cell index) corresponding to a pixel offset. */
 function cellIndex(offsetY: number, cellHeight: number): number {
@@ -58,25 +84,98 @@ export function DayColumn({
   day,
   hours,
   shifts,
-  workers,
-  activeWorkerId,
+  lanes,
+  activeAssignmentId,
   minOpen,
   step,
   cellHeight,
   rows,
+  readOnly = false,
+  pendingShiftIds,
+  onIntent,
+  onPreviewChange,
+  validatePreview,
+  onDropRejected,
+  keyboardHelpId,
 }: Props) {
-  const { dispatch } = useAppState()
   const [drag, setDrag] = useState<Drag | null>(null)
+  const locked = readOnly || !onIntent
+  // Keyboard cell cursor: the column itself is focusable and arrows move the cursor, Enter creates a shift there.
+  const [cursor, setCursor] = useState<number | null>(null)
+  const cursorRef = useRef<HTMLDivElement>(null)
+  const columnRef = useRef<HTMLDivElement>(null)
+  // The shift a keyboard command was aimed at: if its block disappears (deleted, absorbed by a merge, new id),
+  // focus must not fall back to <body>.
+  const keyboardTarget = useRef<Pick<Shift, 'id' | 'assignmentId' | 'start' | 'end'> | null>(null)
+  const canCreate = !locked && !hours.closed && activeAssignmentId !== null
+  const lastCursor = hours.closed ? 0 : hours.closes - step
+  const activeCursor = cursor === null || hours.closed ? null : Math.min(Math.max(cursor, hours.opens), lastCursor)
+  const activeName = lanes.find((lane) => lane.assignmentId === activeAssignmentId)?.name
 
-  const workersById = useMemo(
-    () => new Map(workers.map((worker) => [worker.id, worker])),
-    [workers],
+  useEffect(() => {
+    cursorRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [activeCursor])
+
+  const lanesById = useMemo(
+    () => new Map(lanes.map((lane) => [lane.assignmentId, lane])),
+    [lanes],
   )
+
+  const preview: DragPreview = drag
+    ? {
+        assignmentId: drag.assignmentId,
+        day,
+        shiftId: drag.mode === 'create' ? undefined : drag.shiftId,
+        range: { start: drag.previewStart, end: drag.previewEnd },
+      }
+    : null
+  const previewKey = preview
+    ? `${preview.assignmentId}|${preview.shiftId ?? ''}|${preview.range.start}|${preview.range.end}`
+    : null
+  const previewValid = !preview || !validatePreview || validatePreview(preview)
+
+  // Report the preview only when its range changes, and `null` once the drag ends (drop, Escape or cancel).
+  const onPreviewChangeRef = useRef(onPreviewChange)
+  const previewRef = useRef(preview)
+  const reporting = useRef(false)
+  useEffect(() => {
+    onPreviewChangeRef.current = onPreviewChange
+    previewRef.current = preview
+  })
+  useEffect(() => {
+    if (previewKey === null && !reporting.current) return
+    reporting.current = previewKey !== null
+    onPreviewChangeRef.current?.(previewRef.current)
+  }, [previewKey])
 
   const shiftLayout = useMemo(
     () => calculateShiftLayout(shifts),
     [shifts],
   )
+
+  useEffect(() => {
+    const target = keyboardTarget.current
+    const column = columnRef.current
+    if (!target || !column) return
+    // Focus is somewhere else (a dialog is open, or the block kept it): nothing to restore.
+    if (document.activeElement && document.activeElement !== document.body) {
+      if (!document.querySelector('[aria-modal="true"]')) keyboardTarget.current = null
+      return
+    }
+    const blockOf = (id: string) =>
+      column.querySelector<HTMLElement>(`[role="group"][data-shift-id="${CSS.escape(id)}"]`)
+    const touching = shifts.find(
+      (s) => s.assignmentId === target.assignmentId && s.start <= target.end && s.end >= target.start,
+    )
+    const nearest = [...shifts].sort(
+      (a, b) => Math.abs(a.start - target.start) - Math.abs(b.start - target.start),
+    )[0]
+    const next = [target.id, touching?.id, nearest?.id]
+      .map((id) => (id ? blockOf(id) : null))
+      .find((element) => element !== null)
+    keyboardTarget.current = null
+    ;(next ?? column).focus()
+  }, [shifts])
 
   // Escape cancels the drag in progress without applying any change.
   useEffect(() => {
@@ -93,15 +192,67 @@ export function DayColumn({
     return () => window.removeEventListener('keydown', handleKey)
   }, [drag])
 
+  function handleColumnKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    // Keys of the blocks inside bubble up: only the column's own focus drives the cursor.
+    if (event.target !== event.currentTarget || !canCreate || hours.closed || activeCursor === null) return
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault()
+      const next = activeCursor + (event.key === 'ArrowDown' ? step : -step)
+      setCursor(Math.min(Math.max(next, hours.opens), lastCursor))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      const end = Math.min(activeCursor + KEYBOARD_SHIFT_MINUTES, hours.closes)
+      onIntent?.({ kind: 'create', assignmentId: activeAssignmentId as string, day, range: { start: activeCursor, end } })
+    }
+  }
+
+  /**
+   * Arrows move the focused shift by one step (Shift: change its end, Alt: change its start), Delete/Backspace asks
+   * to delete it. Everything goes out as the same intents the pointer produces.
+   */
+  function handleShiftKeyDown(event: ReactKeyboardEvent<HTMLDivElement>, shift: Shift) {
+    if (event.target !== event.currentTarget || locked || pendingShiftIds?.has(shift.id)) return
+    if (event.ctrlKey || event.metaKey) return
+
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault()
+      keyboardTarget.current = shift
+      onIntent?.({ kind: 'delete', shiftId: shift.id })
+      return
+    }
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+    event.preventDefault()
+
+    const delta = event.key === 'ArrowDown' ? step : -step
+    let start = shift.start
+    let end = shift.end
+    if (event.shiftKey) end = Math.max(end + delta, start + step)
+    else if (event.altKey) start = Math.min(start + delta, end - step)
+    else {
+      start += delta
+      end += delta
+    }
+    if (start === shift.start && end === shift.end) return
+    // Stay inside the opening hours (a shift already outside may only move back towards them); `planEdit` has the last word.
+    if (hours.closed || start < Math.min(hours.opens, shift.start) || end > Math.max(hours.closes, shift.end)) return
+    keyboardTarget.current = shift
+    onIntent?.({ kind: 'update', shiftId: shift.id, range: { start, end } })
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (locked) return
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-drag-role]')
+    // A shift without handles (saving) is not empty background: painting must not start under it.
+    if (!target && (event.target as HTMLElement).closest('[data-shift-id]')) return
     const y = event.clientY - event.currentTarget.getBoundingClientRect().top
 
     if (target) {
       const shiftId = target.dataset.shiftId as string
       const shift = shifts.find((s) => s.id === shiftId)
 
-      if (!shift) return
+      if (!shift || pendingShiftIds?.has(shiftId)) return
 
       event.currentTarget.setPointerCapture(event.pointerId)
 
@@ -109,6 +260,7 @@ export function DayColumn({
         case 'move':
           setDrag({
             mode: 'move',
+            assignmentId: shift.assignmentId,
             shiftId,
             duration: shift.end - shift.start,
             originalStart: shift.start,
@@ -121,6 +273,7 @@ export function DayColumn({
         case 'resize-start':
           setDrag({
             mode: 'resizeStart',
+            assignmentId: shift.assignmentId,
             shiftId,
             opposite: shift.end,
             previewStart: shift.start,
@@ -131,6 +284,7 @@ export function DayColumn({
         case 'resize-end':
           setDrag({
             mode: 'resizeEnd',
+            assignmentId: shift.assignmentId,
             shiftId,
             opposite: shift.start,
             previewStart: shift.start,
@@ -142,8 +296,8 @@ export function DayColumn({
       return
     }
 
-    // Empty background: creates a shift for the selected worker.
-    if (hours.closed) return
+    // Empty background: creates a shift for the active assignment.
+    if (hours.closed || !activeAssignmentId) return
 
     const minute = minuteFromIndex(
       cellIndex(y, cellHeight),
@@ -157,6 +311,7 @@ export function DayColumn({
 
     setDrag({
       mode: 'create',
+      assignmentId: activeAssignmentId,
       anchor: minute,
       previewStart: minute,
       previewEnd: minute + step,
@@ -164,7 +319,7 @@ export function DayColumn({
   }
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!drag) return
+    if (!drag || hours.closed) return
 
     const y = event.clientY - event.currentTarget.getBoundingClientRect().top
 
@@ -258,34 +413,19 @@ export function DayColumn({
 
   function handlePointerUp() {
     if (!drag) return
+    const range = { start: drag.previewStart, end: drag.previewEnd }
 
-    if (drag.mode === 'create') {
-      dispatch({
-        type: 'ADD_SHIFT',
-        workerId: activeWorkerId,
-        day,
-        start: drag.previewStart,
-        end: drag.previewEnd,
-      })
-    } else if (drag.mode === 'move') {
-      const didMove =
-        drag.previewStart !== drag.originalStart
-
-      if (didMove) {
-        dispatch({
-          type: 'MOVE_SHIFT',
-          id: drag.shiftId,
-          start: drag.previewStart,
-          end: drag.previewEnd,
-        })
+    if (previewValid) {
+      if (drag.mode === 'create') {
+        onIntent?.({ kind: 'create', assignmentId: drag.assignmentId, day, range })
+      } else if (drag.mode === 'move') {
+        // A move that did not change the start is not an edit.
+        if (drag.previewStart !== drag.originalStart) onIntent?.({ kind: 'update', shiftId: drag.shiftId, range })
+      } else {
+        onIntent?.({ kind: 'update', shiftId: drag.shiftId, range })
       }
-    } else {
-      dispatch({
-        type: 'RESIZE_SHIFT',
-        id: drag.shiftId,
-        start: drag.previewStart,
-        end: drag.previewEnd,
-      })
+    } else if (preview) {
+      onDropRejected?.(preview)
     }
 
     setDrag(null)
@@ -298,7 +438,23 @@ export function DayColumn({
 
   return (
     <div
-      className="relative touch-none select-none"
+      ref={columnRef}
+      role="group"
+      aria-label={DAY_NAME[day]}
+      aria-disabled={hours.closed || undefined}
+      data-closed={hours.closed || undefined}
+      data-axis-start={minOpen}
+      data-cell-height={cellHeight}
+      data-step={step}
+      tabIndex={canCreate ? 0 : undefined}
+      onFocus={(event) => {
+        if (event.target === event.currentTarget && cursor === null && !hours.closed) setCursor(hours.opens)
+      }}
+      onBlur={(event) => {
+        if (event.target === event.currentTarget) setCursor(null)
+      }}
+      onKeyDown={handleColumnKeyDown}
+      className="relative touch-none select-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-slate-900"
       style={{ height: rows * cellHeight }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -335,7 +491,7 @@ export function DayColumn({
       </div>
 
       {hours.closed && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-medium text-slate-400">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-medium text-slate-600">
           Closed
         </div>
       )}
@@ -343,16 +499,16 @@ export function DayColumn({
       {shiftLayout
         .filter(({ shift }) => shift.id !== draggedId)
         .map(({ shift, left, width }) => {
-          const worker = workersById.get(shift.workerId)
+          const lane = lanesById.get(shift.assignmentId)
 
-          if (!worker) return null
+          if (!lane) return null
 
           return (
             <ShiftBlock
               key={shift.id}
               shift={shift}
-              color={worker.color}
-              workerName={worker.name}
+              color={lane.color}
+              workerName={lane.name}
               top={
                 ((shift.start - minOpen) / step) *
                 cellHeight
@@ -363,13 +519,41 @@ export function DayColumn({
               }
               left={left}
               width={width}
+              readOnly={locked}
+              pending={pendingShiftIds?.has(shift.id) ?? false}
+              describedBy={keyboardHelpId}
+              onKeyDown={handleShiftKeyDown}
+              onDelete={
+                onIntent ? (target) => onIntent({ kind: 'delete', shiftId: target.id }) : undefined
+              }
             />
           )
         })}
 
+      {activeCursor !== null && !drag && (
+        <div
+          ref={cursorRef}
+          aria-hidden
+          data-keyboard-cursor
+          className="pointer-events-none absolute inset-x-0.5 rounded-md border-2 border-dashed border-slate-900 bg-slate-900/10"
+          style={{
+            top: ((activeCursor - minOpen) / step) * cellHeight,
+            height:
+              (Math.min(KEYBOARD_SHIFT_MINUTES, lastCursor + step - activeCursor) / step) * cellHeight,
+          }}
+        />
+      )}
+
+      <div aria-live="polite" className="sr-only">
+        {activeCursor !== null &&
+          `${formatTime(activeCursor)}. Press Enter to add a one-hour shift${activeName ? ` for ${activeName}` : ''}.`}
+      </div>
+
       {drag && (
         <div
-          className="pointer-events-none absolute inset-x-0.5 rounded-md border-2 border-dashed border-sky-500 bg-sky-200/60"
+          className={`pointer-events-none absolute inset-x-0.5 rounded-md border-2 border-dashed ${
+            previewValid ? 'border-sky-500 bg-sky-200/60' : 'border-red-500 bg-red-200/60'
+          }`}
           style={{
             top:
               ((drag.previewStart - minOpen) /

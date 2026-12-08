@@ -1,3 +1,4 @@
+import { overlaps } from './shifts'
 import type { Shift } from './types'
 
 export type ShiftLayout = {
@@ -7,23 +8,6 @@ export type ShiftLayout = {
 }
 
 type OverlapGroup = Shift[]
-
-/**
- * Two shifts are considered overlapping if their time intervals share any
- * minute.
- *
- * [start, end)
- *
- * So:
- *
- * 09:00–12:00
- * 12:00–18:00
- *
- * are not considered overlapping.
- */
-function overlaps(a: Shift, b: Shift): boolean {
-  return a.start < b.end && b.start < a.end
-}
 
 /**
  * Splits a day's shifts into groups where some overlap exists.

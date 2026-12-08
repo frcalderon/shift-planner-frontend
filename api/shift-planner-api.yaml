@@ -1,0 +1,3128 @@
+openapi: 3.0.3
+info:
+  title: Shift Planner API
+  version: 1.0.0
+  description: REST API of the Shift Planner (weekly shift planning per store).
+servers:
+  - url: /api/v1
+tags:
+  - name: Stores
+    description: Stores
+  - name: Employees
+    description: Employees
+  - name: Default hours
+    description: Default weekly opening hours of a store
+  - name: Week schedules
+    description: Opening hours of a store for one ISO week, overriding its default hours
+  - name: Effective schedule
+    description: Opening hours that apply to a store in a given week
+  - name: Balance
+    description: Hours balance of an employee (positive means the company owes hours to the employee)
+  - name: Assignments
+    description: Employees assigned to a store for an ISO week, with their contracted hours
+  - name: Shifts
+    description: Shifts of an assignment (a day of the week with a start and end time)
+  - name: Weeks
+    description: Whole week of a store (schedule, assignments, shifts and hour totals) in one call, and its closure
+  - name: Managers
+    description: >-
+      Managers (Keycloak users with the realm role `MANAGER`) and the stores they can work with. ADMIN only.
+      A manager sees and edits only the data of the stores assigned here.
+security:
+  - bearerAuth: []
+paths:
+  /stores:
+    get:
+      tags: [Stores]
+      operationId: listStores
+      summary: List stores, paginated and ordered by name
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Page of stores
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorePage'
+              examples:
+                page:
+                  $ref: '#/components/examples/StorePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Stores]
+      operationId: createStore
+      summary: Create a store
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreRequest'
+            examples:
+              store:
+                $ref: '#/components/examples/StoreRequest'
+      responses:
+        '201':
+          description: Store created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/CreatedStoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{id}:
+    parameters:
+      - $ref: '#/components/parameters/StoreId'
+    get:
+      tags: [Stores]
+      operationId: getStore
+      summary: Get a store
+      responses:
+        '200':
+          description: Store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+              examples:
+                store:
+                  $ref: '#/components/examples/StoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Stores]
+      operationId: updateStore
+      summary: Replace a store
+      description: >-
+        Replaces the name and the address of the store (an absent address clears it). Requires `If-Match` with the `version` of the store
+        the client last read (optimistic concurrency). A different current version, or a store modified in the
+        meantime, is rejected with 412. The response carries the new `version`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreRequest'
+            examples:
+              store:
+                $ref: '#/components/examples/StoreRequest'
+      responses:
+        '200':
+          description: Store updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/UpdatedStoreResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Stores]
+      operationId: deleteStore
+      summary: Delete a store
+      description: >-
+        Requires `If-Match` with the `version` of the store the client last read; same rules as `PUT`. A store with
+        balance movements (`STORE_HAS_BALANCE_MOVEMENTS`) or weekly assignments (`STORE_HAS_ASSIGNMENTS`) cannot be deleted: 409.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Store deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /employees:
+    get:
+      tags: [Employees]
+      operationId: listEmployees
+      summary: List employees, paginated and ordered by name
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Page of employees
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeePage'
+              examples:
+                page:
+                  $ref: '#/components/examples/EmployeePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Employees]
+      operationId: createEmployee
+      summary: Create an employee
+      description: >-
+        The email must be unique regardless of letter case; a duplicate is rejected with 409 and the code
+        `EMPLOYEE_EMAIL_TAKEN` (extra member `email`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeRequest'
+            examples:
+              employee:
+                $ref: '#/components/examples/EmployeeRequest'
+      responses:
+        '201':
+          description: Employee created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/CreatedEmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/EmployeeEmailTaken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /employees/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EmployeeId'
+    get:
+      tags: [Employees]
+      operationId: getEmployee
+      summary: Get an employee
+      responses:
+        '200':
+          description: Employee
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+              examples:
+                employee:
+                  $ref: '#/components/examples/EmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Employees]
+      operationId: updateEmployee
+      summary: Replace an employee
+      description: >-
+        Replaces name, email and default contracted hours. Requires `If-Match` with the `version` of the employee the
+        client last read (optimistic concurrency). A different current version, or an employee modified in the
+        meantime, is rejected with 412. Keeping the employee's own email is allowed; an email used by another
+        employee is rejected with 409 (`EMPLOYEE_EMAIL_TAKEN`). The response carries the new `version`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmployeeRequest'
+            examples:
+              employee:
+                $ref: '#/components/examples/EmployeeRequest'
+      responses:
+        '200':
+          description: Employee updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmployeeResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/UpdatedEmployeeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/EmployeeEmailTaken'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Employees]
+      operationId: deleteEmployee
+      summary: Delete an employee
+      description: >-
+        Requires `If-Match` with the `version` of the employee the client last read; same rules as `PUT`. An employee with
+        balance movements (`EMPLOYEE_HAS_BALANCE_MOVEMENTS`) or weekly assignments (`EMPLOYEE_HAS_ASSIGNMENTS`) cannot be
+        deleted: 409.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Employee deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/default-hours:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+    get:
+      tags: [Default hours]
+      operationId: getDefaultHours
+      summary: Get the default weekly opening hours of a store
+      description: >-
+        Always returns the 7 days, Monday to Sunday. A store without configuration has all 7 days closed.
+      responses:
+        '200':
+          description: Default weekly hours
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyHours'
+              examples:
+                hours:
+                  $ref: '#/components/examples/WeeklyHours'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Default hours]
+      operationId: replaceDefaultHours
+      summary: Replace the default weekly opening hours of a store
+      description: >-
+        Replaces the 7 days at once (last write wins, no `If-Match`). The days may come in any order but must be
+        exactly 7 different ones (`dayOfWeek` 1 = Monday ... 7 = Sunday). An open day (`closed: false`) needs `opensAt` and
+        `closesAt` as `HH:mm` on a 15-minute grid with `opensAt` before `closesAt` (latest closing time is `23:45`);
+        a closed day (`closed: true`) must not carry hours. The response lists the days from Monday to Sunday.
+        The change is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when it leaves shifts outside the new hours in the
+        current ISO week or later ones; weeks with their own override and closed weeks are not checked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyHours'
+            examples:
+              hours:
+                $ref: '#/components/examples/WeeklyHours'
+      responses:
+        '200':
+          description: Default weekly hours replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklyHours'
+              examples:
+                hours:
+                  $ref: '#/components/examples/WeeklyHours'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ScheduleConflictsWithShifts'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/schedules/{year}/{week}:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Week schedules]
+      operationId: getWeekSchedule
+      summary: Get the opening hours override of a week
+      description: >-
+        Returns the override of the ISO week; 404 when the week has no override (the default hours apply then).
+      responses:
+        '200':
+          description: Week override
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekScheduleResponse'
+              examples:
+                schedule:
+                  $ref: '#/components/examples/WeekScheduleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Week schedules]
+      operationId: replaceWeekSchedule
+      summary: Create or replace the opening hours override of a week
+      description: >-
+        Creates or replaces the 7 days of the override for the ISO week (`year` is the ISO week-based year; week 53 only exists in
+        long years). Same rules and last-write-wins semantics as the default hours. Deleting the override restores the default hours.
+        A closed week is rejected with 409 `WEEK_CLOSED` (checked first); new hours that leave shifts of the week outside them
+        are rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeeklyHours'
+            examples:
+              hours:
+                $ref: '#/components/examples/WeeklyHours'
+      responses:
+        '200':
+          description: Week override created or replaced
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekScheduleResponse'
+              examples:
+                schedule:
+                  $ref: '#/components/examples/WeekScheduleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekScheduleConflict'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Week schedules]
+      operationId: deleteWeekSchedule
+      summary: Delete the opening hours override of a week
+      description: >-
+        404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override (checked first).
+        Removing the override is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when the default hours would leave shifts of the
+        week outside them.
+      responses:
+        '204':
+          description: Override deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekScheduleConflict'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/effective-schedule:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Effective schedule]
+      operationId: getEffectiveSchedule
+      summary: Get the opening hours that apply to a store in a week
+      description: >-
+        Returns the 7 days, Monday to Sunday. `source` is `OVERRIDE` when the week has its own schedule and `DEFAULT`
+        otherwise (a store without default hours is closed all week).
+      responses:
+        '200':
+          description: Effective schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EffectiveScheduleResponse'
+              examples:
+                effective:
+                  $ref: '#/components/examples/EffectiveScheduleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Weeks]
+      operationId: getWeekOverview
+      summary: Get a whole week of a store
+      description: >-
+        Returns the effective opening hours (7 days and their `source`, the current ones, not a snapshot), the
+        assignments ordered by employee name and id, each with its shifts and hours, and the planned hours per day
+        (always 7 entries, Monday to Sunday) and for the week. `plannedHours` is the sum of the shift durations,
+        `difference` is `plannedHours - contractedHours` (negative while hours are missing), `daysWorked` counts the
+        days with at least one shift and `daysOff` is `7 - daysWorked`. All hour values have 2 decimals. A week
+        without assignments returns empty `assignments` and `0.00` totals. `closed` tells whether the week has been closed;
+        `closedAt`/`closedBy` are `null` while it is open.
+      responses:
+        '200':
+          description: Week of the store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekOverviewResponse'
+              examples:
+                week:
+                  $ref: '#/components/examples/WeekOverviewResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/close:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    post:
+      tags: [Weeks]
+      operationId: closeWeek
+      summary: Close (consolidate) a week of a store
+      description: >-
+        Irreversible. Converts `plannedHours - contractedHours` of each assignment of the week into a `WEEK_CLOSURE`
+        balance movement (positive means the company owes hours to the employee; an assignment without shifts counts as
+        0.00 planned hours, so it yields a negative movement equal to its contracted hours) and records the closure, all
+        in one transaction: if anything fails nothing is persisted. Assignments whose hours match exactly get no
+        movement; a week without assignments closes with an empty `movements`. Only weeks that have ended can be
+        closed (the Sunday has passed in the application time zone): otherwise 409 `WEEK_NOT_ENDED`. Closing an already
+        closed week, also when two requests race, answers 409 `WEEK_ALREADY_CLOSED`. `closedBy` is the authenticated
+        user. Any authenticated user can close for now.
+      responses:
+        '201':
+          description: Week closed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekClosureResponse'
+              examples:
+                closure:
+                  $ref: '#/components/examples/WeekClosureResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The week has not ended yet (`WEEK_NOT_ENDED`) or it is already closed (`WEEK_ALREADY_CLOSED`); both carry
+            `storeId`, `year` and `week`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                alreadyClosed:
+                  $ref: '#/components/examples/WeekAlreadyClosedProblem'
+                notEnded:
+                  $ref: '#/components/examples/WeekNotEndedProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                alreadyClosed:
+                  $ref: '#/components/examples/WeekAlreadyClosedProblem'
+                notEnded:
+                  $ref: '#/components/examples/WeekNotEndedProblem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/publish:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    post:
+      tags: [Weeks]
+      operationId: publishWeek
+      summary: Publish a planned week of a store
+      description: >-
+        Stores what is planned for the week as the published state (one snapshot per employee: contracted hours and
+        shifts) and notifies the affected employees by email after the commit (asynchronous, best effort). The first
+        publication notifies every assigned employee; publishing again notifies only employees that were added, whose
+        shifts or contracted hours changed since the last publication, or that were removed from the week (the
+        previous snapshot is replaced). Publishing without changes answers 201 with an empty `notifiedEmployeeIds` and
+        sends nothing. Errors, in order: 400 invalid week, 404 unknown store (403 for a manager of another store), 409
+        `WEEK_CLOSED`, 409 `WEEK_ALREADY_ENDED` (the Sunday has passed in the application time zone) and 409
+        `WEEK_WITHOUT_ASSIGNMENTS` (only when the week was never published). `publishedBy` is the authenticated user.
+        Concurrent publications of the same week are serialized.
+      responses:
+        '201':
+          description: Week published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekPublicationResponse'
+              examples:
+                publication:
+                  $ref: '#/components/examples/WeekPublicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The week is closed (`WEEK_CLOSED`), has already ended (`WEEK_ALREADY_ENDED`) or has no assignments
+            (`WEEK_WITHOUT_ASSIGNMENTS`); all carry `storeId`, `year` and `week`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                closed:
+                  $ref: '#/components/examples/WeekClosedProblem'
+                alreadyEnded:
+                  $ref: '#/components/examples/WeekAlreadyEndedProblem'
+                withoutAssignments:
+                  $ref: '#/components/examples/WeekWithoutAssignmentsProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                closed:
+                  $ref: '#/components/examples/WeekClosedProblem'
+                alreadyEnded:
+                  $ref: '#/components/examples/WeekAlreadyEndedProblem'
+                withoutAssignments:
+                  $ref: '#/components/examples/WeekWithoutAssignmentsProblem'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /employees/{employeeId}/balance/adjustments:
+    parameters:
+      - $ref: '#/components/parameters/EmployeeIdPath'
+    post:
+      tags: [Balance]
+      operationId: createBalanceAdjustment
+      summary: Apply a manual adjustment to the hours balance of an employee
+      description: >-
+        Creates an immutable movement of type `MANUAL_ADJUSTMENT` and adds `hours` to the employee's `currentBalance`
+        in the same transaction. `hours` may be positive or negative but not zero, with at most 2 decimals and an
+        absolute value of at most 9999.99. `reason` must not be blank (at most 500 characters). Does not change the
+        employee's `version`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBalanceAdjustmentRequest'
+            examples:
+              adjustment:
+                $ref: '#/components/examples/CreateBalanceAdjustmentRequest'
+      responses:
+        '201':
+          description: Adjustment applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceAdjustmentResponse'
+              examples:
+                adjustment:
+                  $ref: '#/components/examples/BalanceAdjustmentResponse'
+        '400':
+          description: >-
+            Invalid request body or path; `errors[].field` refers to the request fields (`hours`, `reason`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/assignments:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    get:
+      tags: [Assignments]
+      operationId: listWeekAssignments
+      summary: List the assignments of a store for an ISO week
+      description: >-
+        Not paginated: a week of a store is small and the weekly view needs it complete. Ordered by employee name and
+        then by `id`.
+      responses:
+        '200':
+          description: Assignments of the week (possibly empty)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentList'
+              examples:
+                list:
+                  $ref: '#/components/examples/AssignmentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags: [Assignments]
+      operationId: createAssignment
+      summary: Assign an employee to a store for an ISO week
+      description: >-
+        `contractedHours` defaults to the `defaultContractedHours` of the employee. An unknown store or employee is
+        rejected with 404. An employee already assigned to the store that week is rejected with 409
+        (`EMPLOYEE_ALREADY_ASSIGNED`, member `employeeId`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentRequest'
+            examples:
+              assignment:
+                $ref: '#/components/examples/AssignmentRequest'
+      responses:
+        '201':
+          description: Assignment created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/AssignmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/EmployeeAlreadyAssigned'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /assignments/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentId'
+    put:
+      tags: [Assignments]
+      operationId: updateAssignment
+      summary: Replace the contracted hours of an assignment
+      description: >-
+        `contractedHours` is the only editable field. Requires `If-Match` with the `version` of the assignment the
+        client last read; a stale version is rejected with 412. The response carries the new `version`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentUpdateRequest'
+            examples:
+              hours:
+                $ref: '#/components/examples/AssignmentUpdateRequest'
+      responses:
+        '200':
+          description: Assignment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/AssignmentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Assignments]
+      operationId: deleteAssignment
+      summary: Delete an assignment
+      description: >-
+        Requires `If-Match` with the `version` of the assignment the client last read; same rules as `PUT`. Its shifts are
+        deleted with it.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Assignment deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /employees/{employeeId}/balance/movements:
+    parameters:
+      - $ref: '#/components/parameters/EmployeeIdPath'
+    get:
+      tags: [Balance]
+      operationId: listBalanceMovements
+      summary: List the balance movements of an employee, newest first
+      description: >-
+        Ordered by creation instant descending (ties broken by id descending). `from` and `to` are dates
+        (`yyyy-MM-dd`), both inclusive, interpreted in the application time zone (`Europe/Madrid` by default,
+        property `app.timezone`): a movement matches when it was created at or after `from` 00:00 and before the
+        day after `to` 00:00 in that zone. `from` after `to` is rejected with 400.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - name: type
+          in: query
+          description: Only movements of this type
+          schema:
+            type: string
+            enum: [MANUAL_ADJUSTMENT, WEEK_CLOSURE]
+        - name: from
+          in: query
+          description: First day to include (inclusive)
+          schema:
+            type: string
+            format: date
+            example: '2026-10-01'
+        - name: to
+          in: query
+          description: Last day to include (inclusive)
+          schema:
+            type: string
+            format: date
+            example: '2026-10-31'
+      responses:
+        '200':
+          description: Page of movements
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BalanceMovementPage'
+              examples:
+                page:
+                  $ref: '#/components/examples/BalanceMovementPage'
+        '400':
+          description: >-
+            Invalid query (page or size out of range, invalid `type` or date, `from` after `to`) or identifier;
+            `errors[].field` refers to the request fields
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblemDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /assignments/{assignmentId}/shifts:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentIdPath'
+    get:
+      tags: [Shifts]
+      operationId: listAssignmentShifts
+      summary: List the shifts of an assignment
+      description: Not paginated. Ordered by day of the week, start time and then `id`.
+      responses:
+        '200':
+          description: Shifts of the assignment (possibly empty)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftList'
+              examples:
+                list:
+                  $ref: '#/components/examples/ShiftList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /shifts:
+    post:
+      tags: [Shifts]
+      operationId: createShift
+      summary: Create a shift in an assignment
+      description: >-
+        Times are `HH:mm` on a 15-minute grid and `endTime` must be after `startTime` (`InvalidTimeRange` is reported on
+        `endTime`). Several shifts on the same day are allowed as long as they do not overlap (409 `SHIFT_OVERLAP`, checked across
+        all the stores of the employee for that ISO week). The shift must fit the opening hours of the store for that week
+        (409 `STORE_CLOSED` or `SHIFT_OUTSIDE_STORE_HOURS`). An unknown assignment is rejected with 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftCreateRequest'
+            examples:
+              shift:
+                $ref: '#/components/examples/ShiftCreateRequest'
+      responses:
+        '201':
+          description: Shift created; its `version` starts at 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+              examples:
+                created:
+                  $ref: '#/components/examples/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ShiftRuleViolation'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /shifts/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ShiftId'
+    get:
+      tags: [Shifts]
+      operationId: getShift
+      summary: Get a shift
+      responses:
+        '200':
+          description: Shift
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+              examples:
+                shift:
+                  $ref: '#/components/examples/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Shifts]
+      operationId: updateShift
+      summary: Replace the day and times of a shift
+      description: >-
+        Same validation as on creation. The assignment of a shift cannot change: delete and create the shift instead.
+        Requires `If-Match` with the `version` of the shift the client last read; a stale version is rejected with 412. The shift itself is excluded from the overlap check (409 `SHIFT_OVERLAP`). The opening hours of the store apply as on creation
+        (409 `STORE_CLOSED` or `SHIFT_OUTSIDE_STORE_HOURS`). Business rules are checked before the
+        version, so a stale `If-Match` whose new times also overlap returns 409, not 412.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftUpdateRequest'
+            examples:
+              shift:
+                $ref: '#/components/examples/ShiftUpdateRequest'
+      responses:
+        '200':
+          description: Shift updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/ShiftResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ShiftRuleViolation'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags: [Shifts]
+      operationId: deleteShift
+      summary: Delete a shift
+      description: Requires `If-Match` with the `version` of the shift the client last read; same rules as `PUT`.
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Shift deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/WeekClosed'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /assignments/{assignmentId}/hours:
+    parameters:
+      - $ref: '#/components/parameters/AssignmentIdPath'
+    get:
+      tags: [Assignments]
+      operationId: getAssignmentHours
+      summary: Get the contracted and planned hours of an assignment
+      description: >-
+        `plannedHours` is the sum of the durations of the assignment's shifts (split shifts add up; 0.00 without
+        shifts) and `difference` is `plannedHours - contractedHours`, so it is negative while hours are still missing.
+        All three values have 2 decimals.
+      responses:
+        '200':
+          description: Hours of the assignment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentHours'
+              examples:
+                hours:
+                  $ref: '#/components/examples/AssignmentHours'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /managers:
+    get:
+      tags: [Managers]
+      operationId: listManagers
+      summary: List the managers (users with the MANAGER role in Keycloak), ordered by username
+      description: Read from Keycloak on every call; answers 503 when Keycloak cannot be reached.
+      responses:
+        '200':
+          description: Managers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /managers/{managerId}/stores:
+    parameters:
+      - $ref: '#/components/parameters/ManagerId'
+    get:
+      tags: [Managers]
+      operationId: getManagerStores
+      summary: Stores assigned to a manager
+      description: Does not consult Keycloak, so it also answers for ids of managers that no longer exist there.
+      responses:
+        '200':
+          description: Assigned stores
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerStoresResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Managers]
+      operationId: replaceManagerStores
+      summary: Replace the stores assigned to a manager
+      description: >-
+        Idempotent: the given set becomes the manager's stores (an empty list removes all of them). `404` when the id
+        is not a user with the MANAGER role in Keycloak or when some store does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagerStoresRequest'
+      responses:
+        '200':
+          description: Assigned stores after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerStoresResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+components:
+  parameters:
+    ManagerId:
+      name: managerId
+      in: path
+      required: true
+      description: Keycloak id of the manager (the `sub` of their tokens)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        example: 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        The `version` of the resource the client last read (the `version` field of the response). It must be a
+        non-negative integer such as `3`; an empty value counts as missing (428) and any other value is rejected with 400.
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+        example: 3
+    StoreId:
+      name: id
+      in: path
+      required: true
+      description: Store identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    EmployeeId:
+      name: id
+      in: path
+      required: true
+      description: Employee identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+    Page:
+      name: page
+      in: query
+      description: Page number (0-based)
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 1000000
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    EmployeeIdPath:
+      name: employeeId
+      in: path
+      required: true
+      description: Employee identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+    StoreIdPath:
+      name: storeId
+      in: path
+      required: true
+      description: Store identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    IsoYear:
+      name: year
+      in: path
+      required: true
+      description: ISO week-based year (1-9999)
+      schema:
+        type: integer
+        format: int32
+        example: 2026
+    IsoWeekNumber:
+      name: week
+      in: path
+      required: true
+      description: ISO week number (1-53; 53 only exists in years with 53 weeks)
+      schema:
+        type: integer
+        format: int32
+        example: 43
+    AssignmentId:
+      name: id
+      in: path
+      required: true
+      description: Assignment identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+    AssignmentIdPath:
+      name: assignmentId
+      in: path
+      required: true
+      description: Assignment identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+    ShiftId:
+      name: id
+      in: path
+      required: true
+      description: Shift identifier
+      schema:
+        type: string
+        format: uuid
+        example: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Access token issued by Keycloak (realm `shift-planner`) for the audience `shift-planner-api`.
+  responses:
+    ServiceUnavailable:
+      description: The identity provider (Keycloak) cannot be reached; the rest of the API is unaffected
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    BadRequest:
+      description: >-
+        Invalid request; validation errors include the detail per field. Also returned for a malformed body,
+        an invalid identifier or an `If-Match` that is not a non-negative integer.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetail'
+          examples:
+            validation:
+              $ref: '#/components/examples/ValidationProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblemDetail'
+          examples:
+            validation:
+              $ref: '#/components/examples/ValidationProblem'
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            notFound:
+              $ref: '#/components/examples/NotFoundProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            notFound:
+              $ref: '#/components/examples/NotFoundProblem'
+    PreconditionFailed:
+      description: The `If-Match` version does not match the current version of the resource
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            staleVersion:
+              $ref: '#/components/examples/PreconditionFailedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            staleVersion:
+              $ref: '#/components/examples/PreconditionFailedProblem'
+    PreconditionRequired:
+      description: The `If-Match` header is missing or empty
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            missingIfMatch:
+              $ref: '#/components/examples/PreconditionRequiredProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            missingIfMatch:
+              $ref: '#/components/examples/PreconditionRequiredProblem'
+    Conflict:
+      description: A business rule was violated; `code` identifies the rule and extra members describe it
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            ruleViolated:
+              $ref: '#/components/examples/ConflictProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            ruleViolated:
+              $ref: '#/components/examples/ConflictProblem'
+    EmployeeEmailTaken:
+      description: >-
+        Another employee already uses the email (compared ignoring letter case); `code` is `EMPLOYEE_EMAIL_TAKEN`
+        and the member `email` carries the rejected value
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            emailTaken:
+              $ref: '#/components/examples/EmployeeEmailTakenProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            emailTaken:
+              $ref: '#/components/examples/EmployeeEmailTakenProblem'
+    WeekClosed:
+      description: >-
+        The ISO week of the store is closed and its data cannot change; `code` is `WEEK_CLOSED` and the members `storeId`,
+        `year` and `week` identify it. Checked after the 400 and 404 errors and before any other business rule and the
+        `If-Match` version
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+    ScheduleConflictsWithShifts:
+      description: >-
+        The new opening hours leave existing shifts outside them; `code` is `SCHEDULE_CONFLICTS_WITH_SHIFTS` and the member
+        `shiftIds` lists the shifts (UUIDs) that would no longer fit
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+    WeekScheduleConflict:
+      description: >-
+        `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `SCHEDULE_CONFLICTS_WITH_SHIFTS`
+        (the hours that would apply to the week leave existing shifts outside them; member `shiftIds`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+    EmployeeAlreadyAssigned:
+      description: >-
+        `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `EMPLOYEE_ALREADY_ASSIGNED` (the employee is already assigned to the store for that ISO week; member `employeeId`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            alreadyAssigned:
+              $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            alreadyAssigned:
+              $ref: '#/components/examples/EmployeeAlreadyAssignedProblem'
+    ShiftRuleViolation:
+      description: >-
+        A shift rule was violated; `code` identifies it. Rules are checked in this order. `WEEK_CLOSED`: the ISO week of the store
+        is closed; members `storeId`, `year` and `week`. `STORE_CLOSED`: the store is closed
+        that day in the effective schedule of the ISO week (the week override when it exists, the default hours otherwise; a
+        store without configuration is closed all week); member `dayOfWeek`. `SHIFT_OUTSIDE_STORE_HOURS`: `startTime` is before
+        opening or `endTime` after closing (starting at the opening time and ending at the closing time is allowed); members
+        `dayOfWeek`, `opensAt` and `closesAt` as `HH:mm`. `SHIFT_OVERLAP`: the shift overlaps another shift of the same
+        employee on the same day and ISO week, in any store (intervals are half-open: `10:00-14:00` and `14:00-18:00` do not
+        overlap); members describe the first conflicting shift: `conflictingShiftId`, `conflictingDayOfWeek` (ISO, 1 = Monday),
+        `conflictingStartTime` and `conflictingEndTime` as `HH:mm`, `conflictingStoreHidden` (boolean, always present) and,
+        only when `conflictingStoreHidden` is false, `conflictingStoreId` and `conflictingStoreName`. A MANAGER who cannot access
+        the store of the conflicting shift (it belongs to another store of the same employee) gets
+        `conflictingStoreHidden: true` and neither store member; ADMIN always gets them
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            storeClosed:
+              $ref: '#/components/examples/StoreClosedProblem'
+            outsideHours:
+              $ref: '#/components/examples/ShiftOutsideStoreHoursProblem'
+            overlap:
+              $ref: '#/components/examples/ShiftOverlapProblem'
+            overlapOtherStore:
+              $ref: '#/components/examples/ShiftOverlapHiddenStoreProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            storeClosed:
+              $ref: '#/components/examples/StoreClosedProblem'
+            outsideHours:
+              $ref: '#/components/examples/ShiftOutsideStoreHoursProblem'
+            overlap:
+              $ref: '#/components/examples/ShiftOverlapProblem'
+            overlapOtherStore:
+              $ref: '#/components/examples/ShiftOverlapHiddenStoreProblem'
+    Unauthorized:
+      description: >-
+        Missing, malformed, expired or otherwise invalid bearer token (wrong issuer or audience). The body never
+        says why the token was rejected.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            unauthorized:
+              $ref: '#/components/examples/UnauthorizedProblem'
+    Forbidden:
+      description: >-
+        The token is valid but the user lacks the required role: `ADMIN` or `MANAGER` for every operation, and
+        `ADMIN` only for creating, updating and deleting stores and employees, closing a week and creating balance
+        adjustments. A MANAGER also gets 403 on any data of a store that is not assigned to them (see `/managers/{managerId}/stores`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            forbidden:
+              $ref: '#/components/examples/ForbiddenProblem'
+    InternalServerError:
+      description: Unexpected error; the body never includes internal details
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            unexpected:
+              $ref: '#/components/examples/InternalServerErrorProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            unexpected:
+              $ref: '#/components/examples/InternalServerErrorProblem'
+  schemas:
+    ManagerResponse:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          description: Keycloak user id (the `sub` claim of the manager's tokens)
+          example: 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
+        username:
+          type: string
+          example: manager
+        firstName:
+          type: string
+          nullable: true
+          example: Marta
+        lastName:
+          type: string
+          nullable: true
+          example: Gómez
+        email:
+          type: string
+          nullable: true
+          example: marta@example.com
+    ManagerStoresRequest:
+      type: object
+      required: [storeIds]
+      properties:
+        storeIds:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: uuid
+          description: Replaces the whole set; duplicates are ignored
+    ManagerStoresResponse:
+      type: object
+      required: [managerId, storeIds]
+      properties:
+        managerId:
+          type: string
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    StoreRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Must not be blank
+          example: Downtown Store
+        address:
+          type: string
+          minLength: 1
+          maxLength: 255
+          nullable: true
+          description: Optional; when present it must not be blank
+          example: 12 Main Street, Springfield
+    StoreResponse:
+      type: object
+      required: [id, name, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name:
+          type: string
+          example: Downtown Store
+        address:
+          type: string
+          nullable: true
+          example: 12 Main Street, Springfield
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the store
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    PageMetadata:
+      type: object
+      required: [number, size, totalElements, totalPages]
+      properties:
+        number:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    StorePage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/StoreResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    CreateBalanceAdjustmentRequest:
+      type: object
+      required: [hours, reason]
+      properties:
+        hours:
+          type: number
+          description: Hours to add (positive) or subtract (negative); not zero, at most 2 decimals, absolute value at most 9999.99
+          example: -2.5
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Must not be blank
+          example: Hours worked outside the plan
+    BalanceMovementResponse:
+      type: object
+      required: [id, employeeId, hours, type, reason, createdAt, createdBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-9a3b-7d10-8c25-3f6a7b1d9e42
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        hours:
+          type: number
+          description: Signed hours, always rendered with 2 decimals
+          example: -2.50
+        type:
+          type: string
+          enum: [MANUAL_ADJUSTMENT, WEEK_CLOSURE]
+          example: MANUAL_ADJUSTMENT
+        reason:
+          type: string
+          example: Hours worked outside the plan
+        year:
+          type: integer
+          nullable: true
+          description: ISO week year, only for `WEEK_CLOSURE`
+        weekNumber:
+          type: integer
+          nullable: true
+          description: ISO week number, only for `WEEK_CLOSURE`
+        storeId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Only for `WEEK_CLOSURE`
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+    BalanceMovementPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/BalanceMovementResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    BalanceAdjustmentResponse:
+      type: object
+      required: [movement, currentBalance]
+      properties:
+        movement:
+          $ref: '#/components/schemas/BalanceMovementResponse'
+        currentBalance:
+          type: number
+          description: Employee balance after the movement, always rendered with 2 decimals
+          example: 1.25
+    EmployeeRequest:
+      type: object
+      required: [name, email, defaultContractedHours]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Must not be blank
+          example: Ana Lopez
+        email:
+          type: string
+          format: email
+          minLength: 1
+          maxLength: 254
+          description: Unique regardless of letter case; stored as written
+          example: ana.lopez@example.com
+        defaultContractedHours:
+          type: number
+          minimum: 0
+          maximum: 168
+          description: Weekly contracted hours; at most 2 decimals (more are rejected, not rounded)
+          example: 37.5
+    EmployeeResponse:
+      type: object
+      required: [id, name, email, defaultContractedHours, currentBalance, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        name:
+          type: string
+          example: Ana Lopez
+        email:
+          type: string
+          example: ana.lopez@example.com
+        defaultContractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 37.50
+        currentBalance:
+          type: number
+          readOnly: true
+          description: >-
+            Hours balance (2 decimals); positive means the company owes hours to the employee. It is not writable
+            and never changes with `PUT`; a balance movement does not change `version` either.
+          example: -2.50
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the employee
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    EmployeePage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/EmployeeResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+          format: int32
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+    ValidationProblemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          properties:
+            errors:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldError'
+    BusinessProblemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          required: [code]
+          properties:
+            code:
+              type: string
+              pattern: '^[A-Z][A-Z0-9_]*$'
+              description: |
+                Stable UPPER_SNAKE_CASE code of the violated business rule (for example `SHIFT_OVERLAP`).
+                Each rule may add extra members at the root of the body (for example `conflictingShiftId`);
+                they are documented per operation.
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+          description: Stable code of the violated rule (`NotNull`, `Size`, `Min`, `Max`, `Blank`, `InvalidCharacter`, `InvalidFormat`, `Scale`...)
+        message:
+          type: string
+          description: Human-readable English text; do not use it for logic (use `code`)
+    DayHours:
+      type: object
+      required: [dayOfWeek, closed]
+      properties:
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 1
+        closed:
+          type: boolean
+          description: When true the store is closed that day and `opensAt`/`closesAt` must be absent or null
+          example: false
+        opensAt:
+          type: string
+          nullable: true
+          description: Opening time as `HH:mm` on a 15-minute grid; required when `closed` is false
+          example: '09:00'
+        closesAt:
+          type: string
+          nullable: true
+          description: Closing time as `HH:mm` on a 15-minute grid, after `opensAt` (latest `23:45`); required when `closed` is false
+          example: '21:00'
+    WeeklyHours:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          description: Exactly 7 different days; responses list them from Monday to Sunday
+          items:
+            $ref: '#/components/schemas/DayHours'
+    WeekScheduleResponse:
+      type: object
+      required: [year, week, days]
+      properties:
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayHours'
+    EffectiveScheduleResponse:
+      type: object
+      required: [year, week, source, days]
+      properties:
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        source:
+          type: string
+          enum: [OVERRIDE, DEFAULT]
+          description: '`OVERRIDE` when the week has its own schedule, `DEFAULT` when the default hours apply'
+          example: DEFAULT
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/DayHours'
+    AssignmentRequest:
+      type: object
+      required: [employeeId]
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        contractedHours:
+          type: number
+          minimum: 0
+          maximum: 168
+          description: >-
+            Contracted hours of the week; at most 2 decimals (more are rejected, not rounded). Defaults to the
+            `defaultContractedHours` of the employee
+          example: 30
+    AssignmentUpdateRequest:
+      type: object
+      required: [contractedHours]
+      properties:
+        contractedHours:
+          type: number
+          minimum: 0
+          maximum: 168
+          description: Contracted hours of the week; at most 2 decimals (more are rejected, not rounded)
+          example: 24
+    AssignmentResponse:
+      type: object
+      required: [id, storeId, employeeId, year, week, contractedHours, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        year:
+          type: integer
+          format: int32
+          description: ISO week-based year
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the assignment
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    AssignmentListItem:
+      type: object
+      required: [id, storeId, employeeId, employeeName, year, week, contractedHours, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        employeeName:
+          type: string
+          example: Ana Lopez
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        version:
+          type: integer
+          format: int64
+          description: Send it in `If-Match` to update or delete the assignment
+          example: 0
+    AssignmentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssignmentListItem'
+    ShiftCreateRequest:
+      type: object
+      required: [assignmentId, dayOfWeek, startTime, endTime]
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 1
+        startTime:
+          type: string
+          description: Start as `HH:mm` on a 15-minute grid
+          example: '09:00'
+        endTime:
+          type: string
+          description: End as `HH:mm` on a 15-minute grid, after `startTime` (latest `23:45`)
+          example: '14:00'
+    ShiftUpdateRequest:
+      type: object
+      required: [dayOfWeek, startTime, endTime]
+      properties:
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 2
+        startTime:
+          type: string
+          description: Start as `HH:mm` on a 15-minute grid
+          example: '10:00'
+        endTime:
+          type: string
+          description: End as `HH:mm` on a 15-minute grid, after `startTime` (latest `23:45`)
+          example: '15:30'
+    ShiftResponse:
+      type: object
+      required: [id, assignmentId, dayOfWeek, startTime, endTime, version, createdAt, createdBy, updatedAt, updatedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+        assignmentId:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek:
+          type: integer
+          format: int32
+          example: 1
+        startTime:
+          type: string
+          example: '09:00'
+        endTime:
+          type: string
+          example: '14:00'
+        version:
+          type: integer
+          format: int64
+          readOnly: true
+          description: Send it in `If-Match` to update or delete the shift
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        createdBy:
+          type: string
+          readOnly: true
+          example: system
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          example: '2026-10-22T09:15:30.123456Z'
+        updatedBy:
+          type: string
+          readOnly: true
+          example: system
+    ShiftList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShiftResponse'
+    AssignmentHours:
+      type: object
+      required: [contractedHours, plannedHours, difference]
+      properties:
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        plannedHours:
+          type: number
+          description: Sum of the durations of the shifts; always rendered with 2 decimals
+          example: 25.50
+        difference:
+          type: number
+          description: '`plannedHours - contractedHours` (negative when hours are missing); always rendered with 2 decimals'
+          example: -4.50
+    DayTotal:
+      type: object
+      required: [dayOfWeek, plannedHours]
+      properties:
+        dayOfWeek:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: ISO day of the week (1 = Monday ... 7 = Sunday)
+          example: 1
+        plannedHours:
+          type: number
+          description: Sum of the durations of all the shifts of that day; always rendered with 2 decimals
+          example: 16.00
+    WeekTotals:
+      type: object
+      required: [days, plannedHours, contractedHours, difference]
+      properties:
+        days:
+          type: array
+          description: Always 7 entries, Monday to Sunday
+          items:
+            $ref: '#/components/schemas/DayTotal'
+        plannedHours:
+          type: number
+          description: Planned hours of the whole week; always rendered with 2 decimals
+          example: 41.50
+        contractedHours:
+          type: number
+          description: Sum of the contracted hours of the assignments; always rendered with 2 decimals
+          example: 50.00
+        difference:
+          type: number
+          description: '`plannedHours - contractedHours`; always rendered with 2 decimals'
+          example: -8.50
+    WeekAssignmentOverview:
+      type: object
+      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, changedSincePublication, shifts]
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        employeeName:
+          type: string
+          example: Ana Lopez
+        contractedHours:
+          type: number
+          description: Always rendered with 2 decimals
+          example: 30.00
+        plannedHours:
+          type: number
+          description: Sum of the durations of the shifts; always rendered with 2 decimals
+          example: 25.50
+        difference:
+          type: number
+          description: '`plannedHours - contractedHours` (negative when hours are missing); always rendered with 2 decimals'
+          example: -4.50
+        daysWorked:
+          type: integer
+          format: int32
+          description: Number of different days with at least one shift
+          example: 3
+        daysOff:
+          type: integer
+          format: int32
+          description: '`7 - daysWorked` (days the store is closed are not discounted)'
+          example: 4
+        version:
+          type: integer
+          format: int64
+          description: Send it in `If-Match` to update or delete the assignment
+          example: 0
+        changedSincePublication:
+          type: boolean
+          description: Whether the assignment is new or its shifts or contracted hours differ from the last publication; `false` while the week has never been published
+          example: false
+        shifts:
+          type: array
+          description: Ordered by day of week and start time
+          items:
+            $ref: '#/components/schemas/ShiftResponse'
+    RemovedEmployee:
+      type: object
+      required: [employeeId, employeeName]
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a99
+        employeeName:
+          type: string
+          example: Marta Gil
+    WeekOverviewResponse:
+      type: object
+      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy, published, publishedAt, publishedBy, changedSincePublication, removedEmployees]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        startDate:
+          type: string
+          format: date
+          description: Monday of the week
+          example: '2026-10-19'
+        endDate:
+          type: string
+          format: date
+          description: Sunday of the week
+          example: '2026-10-25'
+        schedule:
+          $ref: '#/components/schemas/EffectiveScheduleResponse'
+        assignments:
+          type: array
+          description: Ordered by employee name and id
+          items:
+            $ref: '#/components/schemas/WeekAssignmentOverview'
+        totals:
+          $ref: '#/components/schemas/WeekTotals'
+        closed:
+          type: boolean
+          description: Whether the week has been closed
+          example: false
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the week was closed; `null` while it is open
+        closedBy:
+          type: string
+          nullable: true
+          description: Who closed the week; `null` while it is open
+        published:
+          type: boolean
+          description: Whether the week has been published
+          example: false
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the week was last published; `null` while it has never been published
+        publishedBy:
+          type: string
+          nullable: true
+          description: Who last published the week; `null` while it has never been published
+        changedSincePublication:
+          type: boolean
+          description: Whether the plan differs from the last publication (an assignment is new or changed, or an employee was removed); `false` while the week has never been published
+          example: false
+        removedEmployees:
+          type: array
+          description: Employees in the last publication that no longer have an assignment this week; empty when none
+          items:
+            $ref: '#/components/schemas/RemovedEmployee'
+    WeekClosureResponse:
+      type: object
+      required: [storeId, year, week, closedAt, closedBy, movements]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 43
+        closedAt:
+          type: string
+          format: date-time
+          example: '2026-10-26T08:00:00.123456Z'
+        closedBy:
+          type: string
+          description: Username of the authenticated user that closed the week
+          example: admin
+        movements:
+          type: array
+          description: One `WEEK_CLOSURE` movement per assignment whose difference is not zero (empty when every assignment matches)
+          items:
+            $ref: '#/components/schemas/BalanceMovementResponse'
+    WeekPublicationResponse:
+      type: object
+      required: [storeId, year, week, publishedAt, publishedBy, notifiedEmployeeIds]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 50
+        publishedAt:
+          type: string
+          format: date-time
+          example: '2026-12-07T09:00:00.123456Z'
+        publishedBy:
+          type: string
+          description: Username of the authenticated user that published the week
+          example: admin
+        notifiedEmployeeIds:
+          type: array
+          description: >-
+            Employees an email is attempted for (delivery is best effort); empty when nothing changed since the last
+            publication
+          items:
+            type: string
+            format: uuid
+  examples:
+    StoreRequest:
+      summary: Store data
+      value:
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+    StoreResponse:
+      summary: A store
+      value:
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+        version: 2
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T11:42:08.654321Z'
+        updatedBy: system
+    CreatedStoreResponse:
+      summary: A newly created store
+      value:
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    UpdatedStoreResponse:
+      summary: A store after an update
+      value:
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        name: Downtown Store
+        address: 12 Main Street, Springfield
+        version: 1
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T11:42:08.654321Z'
+        updatedBy: system
+    StorePage:
+      summary: A page of stores
+      value:
+        content:
+          - id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            name: Downtown Store
+            address: 12 Main Street, Springfield
+            version: 2
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+            updatedAt: '2026-10-22T11:42:08.654321Z'
+            updatedBy: system
+          - id: 0198f2c5-01a4-7f10-8b3e-2c9d4a7e5f61
+            name: Riverside Store
+            address: 3 River Road, Springfield
+            version: 0
+            createdAt: '2026-10-22T09:20:11.000000Z'
+            createdBy: system
+            updatedAt: '2026-10-22T09:20:11.000000Z'
+            updatedBy: system
+        page:
+          number: 0
+          size: 20
+          totalElements: 2
+          totalPages: 1
+    CreateBalanceAdjustmentRequest:
+      summary: A negative adjustment
+      value:
+        hours: -2.5
+        reason: Hours worked outside the plan
+    BalanceMovementPage:
+      summary: A page of movements, newest first
+      value:
+        content:
+          - id: 0198f2e1-9a3b-7d10-8c25-3f6a7b1d9e42
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            hours: -2.50
+            type: MANUAL_ADJUSTMENT
+            reason: Hours worked outside the plan
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+          - id: 0198f2d9-1c4e-7a02-9b37-5d8e2f0a6c13
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            hours: 4.00
+            type: WEEK_CLOSURE
+            reason: Week 42 closure
+            year: 2026
+            weekNumber: 42
+            storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            createdAt: '2026-10-19T06:00:00.000000Z'
+            createdBy: system
+        page:
+          number: 0
+          size: 20
+          totalElements: 2
+          totalPages: 1
+    BalanceAdjustmentResponse:
+      summary: Adjustment applied
+      value:
+        movement:
+          id: 0198f2e1-9a3b-7d10-8c25-3f6a7b1d9e42
+          employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+          hours: -2.50
+          type: MANUAL_ADJUSTMENT
+          reason: Hours worked outside the plan
+          createdAt: '2026-10-22T09:15:30.123456Z'
+          createdBy: system
+        currentBalance: 1.25
+    EmployeeRequest:
+      summary: Employee data
+      value:
+        name: Ana Lopez
+        email: ana.lopez@example.com
+        defaultContractedHours: 37.5
+    EmployeeResponse:
+      summary: An employee
+      value:
+        id: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        name: Ana Lopez
+        email: ana.lopez@example.com
+        defaultContractedHours: 37.50
+        currentBalance: 0.00
+        version: 2
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T11:42:08.654321Z'
+        updatedBy: system
+    CreatedEmployeeResponse:
+      summary: A newly created employee
+      value:
+        id: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        name: Ana Lopez
+        email: ana.lopez@example.com
+        defaultContractedHours: 37.50
+        currentBalance: 0.00
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    UpdatedEmployeeResponse:
+      summary: An employee after an update
+      value:
+        id: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        name: Ana Lopez
+        email: ana.lopez@example.com
+        defaultContractedHours: 37.50
+        currentBalance: 0.00
+        version: 1
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T11:42:08.654321Z'
+        updatedBy: system
+    EmployeePage:
+      summary: A page of employees
+      value:
+        content:
+          - id: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            name: Ana Lopez
+            email: ana.lopez@example.com
+            defaultContractedHours: 37.50
+            currentBalance: 3.25
+            version: 2
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+            updatedAt: '2026-10-22T11:42:08.654321Z'
+            updatedBy: system
+          - id: 0198f2d1-5e90-7b44-9a17-6d3f8c0e2b95
+            name: Bruno Diaz
+            email: bruno.diaz@example.com
+            defaultContractedHours: 20.00
+            currentBalance: 0.00
+            version: 0
+            createdAt: '2026-10-22T09:20:11.000000Z'
+            createdBy: system
+            updatedAt: '2026-10-22T09:20:11.000000Z'
+            updatedBy: system
+        page:
+          number: 0
+          size: 20
+          totalElements: 2
+          totalPages: 1
+    EmployeeEmailTakenProblem:
+      summary: Email already used by another employee
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: An employee with this email already exists
+        instance: /api/v1/employees
+        code: EMPLOYEE_EMAIL_TAKEN
+        email: ana.lopez@example.com
+    ValidationProblem:
+      summary: Validation errors per field
+      value:
+        type: about:blank
+        title: Bad Request
+        status: 400
+        detail: Invalid request content.
+        instance: /api/v1/stores
+        errors:
+          - field: name
+            code: Blank
+            message: name must not be blank
+    NotFoundProblem:
+      summary: Store not found
+      value:
+        type: about:blank
+        title: Not Found
+        status: 404
+        detail: 'Store not found: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70'
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    PreconditionFailedProblem:
+      summary: Stale version
+      value:
+        type: about:blank
+        title: Precondition Failed
+        status: 412
+        detail: The supplied version does not match the current version of the store
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    PreconditionRequiredProblem:
+      summary: Missing If-Match
+      value:
+        type: about:blank
+        title: Precondition Required
+        status: 428
+        detail: The If-Match header is required; send the version of the store you last read.
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    ConflictProblem:
+      summary: Business rule violated
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The store has weekly assignments and cannot be deleted
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        code: STORE_HAS_ASSIGNMENTS
+        id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    ScheduleConflictsWithShiftsProblem:
+      summary: The new hours leave shifts outside them
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The opening hours leave existing shifts outside of them
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/default-hours
+        code: SCHEDULE_CONFLICTS_WITH_SHIFTS
+        shiftIds:
+          - 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+          - 0198f2e1-6a10-7b5e-8c21-4d7f3e9a0b12
+    StoreClosedProblem:
+      summary: The store is closed that day
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The store is closed on that day
+        instance: /api/v1/shifts
+        code: STORE_CLOSED
+        dayOfWeek: 7
+    ShiftOutsideStoreHoursProblem:
+      summary: The shift is outside the opening hours
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The shift is outside the opening hours of the store that day
+        instance: /api/v1/shifts
+        code: SHIFT_OUTSIDE_STORE_HOURS
+        dayOfWeek: 1
+        opensAt: '09:00'
+        closesAt: '21:00'
+    WeekClosedProblem:
+      summary: The week is closed
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week is closed and cannot be changed
+        instance: /api/v1/shifts
+        code: WEEK_CLOSED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+    ShiftOverlapProblem:
+      summary: Shift overlaps another shift of the employee
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The shift overlaps another shift of the same employee that day
+        instance: /api/v1/shifts
+        code: SHIFT_OVERLAP
+        conflictingShiftId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        conflictingStoreId: 0198f2c4-0a11-7b2e-8c33-5d9e1a2b4c60
+        conflictingStoreName: Centro
+        conflictingDayOfWeek: 1
+        conflictingStartTime: '09:00'
+        conflictingEndTime: '13:00'
+        conflictingStoreHidden: false
+    ShiftOverlapHiddenStoreProblem:
+      summary: Overlap with a shift of a store the user cannot access
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The shift overlaps another shift of the same employee that day
+        instance: /api/v1/shifts
+        code: SHIFT_OVERLAP
+        conflictingShiftId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        conflictingDayOfWeek: 1
+        conflictingStartTime: '09:00'
+        conflictingEndTime: '13:00'
+        conflictingStoreHidden: true
+    UnauthorizedProblem:
+      summary: Missing or invalid token
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        detail: Authentication is required to access this resource.
+        instance: /api/v1/stores
+    ForbiddenProblem:
+      summary: Missing role
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        detail: You do not have permission to access this resource.
+        instance: /api/v1/stores
+    InternalServerErrorProblem:
+      summary: Unexpected error
+      value:
+        type: about:blank
+        title: Internal Server Error
+        status: 500
+        detail: An unexpected error occurred.
+        instance: /api/v1/stores
+    WeeklyHours:
+      summary: Open Monday to Saturday, closed on Sunday
+      value:
+        days:
+          - {dayOfWeek: 1, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 2, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 3, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
+          - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+    WeekScheduleResponse:
+      summary: Override for week 43 of 2026
+      value:
+        year: 2026
+        week: 43
+        days:
+          - {dayOfWeek: 1, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 2, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 3, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 4, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 5, closed: false, opensAt: '10:00', closesAt: '14:00'}
+          - {dayOfWeek: 6, closed: true, opensAt: null, closesAt: null}
+          - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+    EffectiveScheduleResponse:
+      summary: Week 43 of 2026 using the default hours
+      value:
+        year: 2026
+        week: 43
+        source: DEFAULT
+        days:
+          - {dayOfWeek: 1, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 2, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 3, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
+          - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
+          - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+    AssignmentRequest:
+      summary: Assign an employee with explicit contracted hours
+      value:
+        employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        contractedHours: 30
+    AssignmentUpdateRequest:
+      summary: New contracted hours
+      value:
+        contractedHours: 24
+    AssignmentResponse:
+      summary: Assignment of week 43 of 2026
+      value:
+        id: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+        year: 2026
+        week: 43
+        contractedHours: 30.00
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    AssignmentList:
+      summary: Assignments of week 43 of 2026
+      value:
+        items:
+          - id: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+            storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            employeeName: Ana Lopez
+            year: 2026
+            week: 43
+            contractedHours: 30.00
+            version: 0
+    EmployeeAlreadyAssignedProblem:
+      summary: Employee already assigned that week
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The employee is already assigned to this store for that week
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/assignments
+        code: EMPLOYEE_ALREADY_ASSIGNED
+        employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+    ShiftCreateRequest:
+      summary: Monday morning shift
+      value:
+        assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek: 1
+        startTime: '09:00'
+        endTime: '14:00'
+    ShiftUpdateRequest:
+      summary: Move the shift to Tuesday
+      value:
+        dayOfWeek: 2
+        startTime: '10:00'
+        endTime: '15:30'
+    ShiftResponse:
+      summary: Monday morning shift
+      value:
+        id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+        assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+        dayOfWeek: 1
+        startTime: '09:00'
+        endTime: '14:00'
+        version: 0
+        createdAt: '2026-10-22T09:15:30.123456Z'
+        createdBy: system
+        updatedAt: '2026-10-22T09:15:30.123456Z'
+        updatedBy: system
+    ShiftList:
+      summary: Shifts of an assignment
+      value:
+        items:
+          - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+            assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+            dayOfWeek: 1
+            startTime: '09:00'
+            endTime: '14:00'
+            version: 0
+            createdAt: '2026-10-22T09:15:30.123456Z'
+            createdBy: system
+            updatedAt: '2026-10-22T09:15:30.123456Z'
+            updatedBy: system
+    AssignmentHours:
+      summary: 4.50 hours still to plan
+      value:
+        contractedHours: 30.00
+        plannedHours: 25.50
+        difference: -4.50
+    WeekOverviewResponse:
+      summary: Week 43 of 2026 with one assignment (split shift on Monday)
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+        startDate: '2026-10-19'
+        endDate: '2026-10-25'
+        schedule:
+          year: 2026
+          week: 43
+          source: DEFAULT
+          days:
+            - {dayOfWeek: 1, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 2, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 3, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 4, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 5, closed: false, opensAt: '09:00', closesAt: '21:00'}
+            - {dayOfWeek: 6, closed: false, opensAt: '10:00', closesAt: '14:30'}
+            - {dayOfWeek: 7, closed: true, opensAt: null, closesAt: null}
+        assignments:
+          - id: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            employeeName: Ana Lopez
+            contractedHours: 10.00
+            plannedHours: 8.00
+            difference: -2.00
+            daysWorked: 1
+            daysOff: 6
+            version: 0
+            changedSincePublication: false
+            shifts:
+              - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
+                assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+                dayOfWeek: 1
+                startTime: '09:00'
+                endTime: '13:00'
+                version: 0
+                createdAt: '2026-10-22T09:15:30.123456Z'
+                createdBy: system
+                updatedAt: '2026-10-22T09:15:30.123456Z'
+                updatedBy: system
+              - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a86
+                assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+                dayOfWeek: 1
+                startTime: '17:00'
+                endTime: '21:00'
+                version: 0
+                createdAt: '2026-10-22T09:15:30.123456Z'
+                createdBy: system
+                updatedAt: '2026-10-22T09:15:30.123456Z'
+                updatedBy: system
+        totals:
+          days:
+            - {dayOfWeek: 1, plannedHours: 8.00}
+            - {dayOfWeek: 2, plannedHours: 0.00}
+            - {dayOfWeek: 3, plannedHours: 0.00}
+            - {dayOfWeek: 4, plannedHours: 0.00}
+            - {dayOfWeek: 5, plannedHours: 0.00}
+            - {dayOfWeek: 6, plannedHours: 0.00}
+            - {dayOfWeek: 7, plannedHours: 0.00}
+          plannedHours: 8.00
+          contractedHours: 10.00
+          difference: -2.00
+        closed: false
+        closedAt: null
+        closedBy: null
+        published: true
+        publishedAt: '2026-10-15T09:00:00.123456Z'
+        publishedBy: admin
+        changedSincePublication: false
+        removedEmployees: []
+    WeekClosureResponse:
+      summary: Week 43 of 2026 closed with one surplus movement
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+        closedAt: '2026-10-26T08:00:00.123456Z'
+        closedBy: admin
+        movements:
+          - id: 0198f2d9-1c4e-7a02-9b37-5d8e2f0a6c13
+            employeeId: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+            hours: 4.00
+            type: WEEK_CLOSURE
+            reason: Week closure 2026-W43
+            year: 2026
+            weekNumber: 43
+            storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+            createdAt: '2026-10-26T08:00:00.123456Z'
+            createdBy: admin
+    WeekPublicationResponse:
+      summary: Week 50 of 2026 published, two employees notified
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 50
+        publishedAt: '2026-12-07T09:00:00.123456Z'
+        publishedBy: admin
+        notifiedEmployeeIds:
+          - 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+          - 0198f2d0-5b8d-7f32-9a75-2c8dae3f5b64
+    WeekAlreadyEndedProblem:
+      summary: The week has already ended
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has already ended and cannot be published
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/publish
+        code: WEEK_ALREADY_ENDED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+    WeekWithoutAssignmentsProblem:
+      summary: The week has no assignments to publish
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has no assignments to publish
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/50/publish
+        code: WEEK_WITHOUT_ASSIGNMENTS
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 50
+    WeekAlreadyClosedProblem:
+      summary: The week is already closed
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week is already closed
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/close
+        code: WEEK_ALREADY_CLOSED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+    WeekNotEndedProblem:
+      summary: The week has not ended yet
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has not ended yet
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/close
+        code: WEEK_NOT_ENDED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
