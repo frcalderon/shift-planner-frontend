@@ -1,7 +1,39 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { currentIsoWeek, formatWeekLabel } from '../src/domain/isoWeek'
 import { TestApi } from './support/api'
 import { storageStatePath } from './support/env'
+
+/**
+ * Paints a range on a day column with the mouse and returns the status of the POST /shifts it triggers. The mouse
+ * works at viewport coordinates: the grid tells where its axis starts and how tall a cell is, and the column is scrolled
+ * (the page, or the grid itself on small screens) so the range is in view before moving the mouse.
+ */
+async function paintShift(page: Page, column: Locator, from: string, to: string): Promise<number> {
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+  const axisStart = Number(await column.getAttribute('data-axis-start'))
+  const cellHeight = Number(await column.getAttribute('data-cell-height'))
+  const step = Number(await column.getAttribute('data-step'))
+  const offset = (time: string) => ((minutes(time) - axisStart) / step) * cellHeight + cellHeight / 2
+
+  await column.scrollIntoViewIfNeeded()
+  // Centre the middle of the range in the viewport (the grid scroller first, then the page).
+  await column.evaluate(
+    (element, middle) => {
+      const target = () => element.getBoundingClientRect().top + middle - window.innerHeight / 2
+      element.closest('[data-grid-scroller]')?.scrollBy(0, target())
+      window.scrollBy(0, target())
+    },
+    (offset(from) + offset(to)) / 2,
+  )
+  const box = (await column.boundingBox())!
+  const x = box.x + box.width / 2
+  const created = page.waitForResponse((r) => r.url().endsWith('/shifts') && r.request().method() === 'POST')
+  await page.mouse.move(x, box.y + offset(from))
+  await page.mouse.down()
+  await page.mouse.move(x, box.y + offset(to), { steps: 8 })
+  await page.mouse.up()
+  return (await created).status()
+}
 
 test.use({ storageState: storageStatePath('admin') })
 
@@ -51,34 +83,7 @@ test.describe('week planner', () => {
     const tuesday = page.getByRole('group', { name: 'Tuesday', exact: true })
     await expect(tuesday).toBeVisible()
 
-    // The mouse paints at viewport coordinates: the grid tells where its axis starts and how tall a cell is, and the
-    // helper scrolls the range into view (the page, or the grid itself on small screens) before moving the mouse.
-    const paint = async (from: string, to: string) => {
-      const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-      const axisStart = Number(await tuesday.getAttribute('data-axis-start'))
-      const cellHeight = Number(await tuesday.getAttribute('data-cell-height'))
-      const step = Number(await tuesday.getAttribute('data-step'))
-      const offset = (time: string) => ((minutes(time) - axisStart) / step) * cellHeight + cellHeight / 2
-
-      await tuesday.scrollIntoViewIfNeeded()
-      // Centre the middle of the range in the viewport (the grid scroller first, then the page).
-      await tuesday.evaluate(
-        (column, middle) => {
-          const target = () => column.getBoundingClientRect().top + middle - window.innerHeight / 2
-          column.closest('[data-grid-scroller]')?.scrollBy(0, target())
-          window.scrollBy(0, target())
-        },
-        (offset(from) + offset(to)) / 2,
-      )
-      const box = (await tuesday.boundingBox())!
-      const x = box.x + box.width / 2
-      const created = page.waitForResponse((r) => r.url().endsWith('/shifts') && r.request().method() === 'POST')
-      await page.mouse.move(x, box.y + offset(from))
-      await page.mouse.down()
-      await page.mouse.move(x, box.y + offset(to), { steps: 8 })
-      await page.mouse.up()
-      expect((await created).status()).toBe(201)
-    }
+    const paint = async (from: string, to: string) => expect(await paintShift(page, tuesday, from, to)).toBe(201)
 
     await paint('09:00', '11:45') // 09:00–12:00
     await paint('15:00', '17:45') // 15:00–18:00
@@ -101,6 +106,26 @@ test.describe('week planner', () => {
     await page.reload()
     await expect(tuesday.getByText(/09:00 – 12:00/)).toBeVisible()
     await expect(tuesday.getByText(/15:00 – 18:00/)).toHaveCount(0)
+  })
+
+  test('names the store of a conflicting shift in another store', async ({ page }) => {
+    // The employee works in two stores: she has Tuesday 10:00–14:00 in store A, then an overlapping range is painted in store B.
+    const storeA = await api.createStore()
+    await api.setDefaultHours(storeA.id, '09:00', '21:00')
+    const other = (await api.createStore()).id
+    await api.setDefaultHours(other, '09:00', '21:00')
+    const employee = await api.createEmployee()
+    const first = await api.createAssignment(storeA.id, employee.id, week.year, week.week)
+    await api.createShift(first.id, 2, '10:00', '14:00')
+    await api.createAssignment(other, employee.id, week.year, week.week)
+
+    await page.goto(`/stores/${other}/weeks/${week.year}/${week.week}`)
+    const tuesday = page.getByRole('group', { name: 'Tuesday', exact: true })
+    await expect(tuesday).toBeVisible()
+    expect(await paintShift(page, tuesday, '12:00', '14:45')).toBe(409)
+
+    await expect(page.getByText(`${employee.name} already has a shift on Tuesday 10:00–14:00 in ${storeA.name}.`)).toBeVisible()
+    await expect(tuesday.locator('[data-shift-id]')).toHaveCount(0) // the painted block snapped back
   })
 
   test('is usable on a narrow screen: mobile menu, scrollable grid and keyboard editing', async ({ page }) => {

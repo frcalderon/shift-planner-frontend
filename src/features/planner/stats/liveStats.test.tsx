@@ -6,7 +6,7 @@ import { dragInColumn } from '../../../test/pointer'
 import { composeWrappers, withAuth, withConfirm, withQuery, withToasts } from '../../../test/render'
 import { server } from '../../../test/server'
 import { FakeWeekDb } from '../test/fakeWeekDb'
-import { defaultAssignments, makeAssignment, makeShift } from '../test/fixtures'
+import { defaultAssignments, makeAssignment, makeShift, makeStore } from '../test/fixtures'
 import { overviewHandlers } from '../test/overviewHandlers'
 import { StrictShiftBackend } from '../test/shiftHandlers'
 
@@ -23,6 +23,7 @@ async function setup({ otherStore }: { otherStore?: ReturnType<typeof makeShift>
   const db = new FakeWeekDb()
   const weeks = [{ storeId: 's1', year: 2026, week: 50, plan: { assignments: defaultAssignments() } }]
   if (otherStore) {
+    db.stores.push(makeStore({ id: 's2', name: 'Centro' }))
     weeks.push({
       storeId: 's2',
       year: 2026,
@@ -123,7 +124,7 @@ describe('live weekly stats while dragging', () => {
     expect(anaLine()).toContain('12.00 h / 40.00 h')
 
     release()
-    expect(await screen.findByText(/possibly in another store/)).toBeInTheDocument()
+    expect(await screen.findByText(/in Centro/)).toBeInTheDocument()
     await waitFor(() => expect(dayTotal('Wednesday')).toBe('WednesdayPlanned: 0.00 h'))
     expect(anaLine()).toBe('8.00 h / 40.00 h → −32.00 h · 1 day worked · 6 days off')
   })
