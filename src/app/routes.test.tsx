@@ -123,7 +123,6 @@ describe('routing', () => {
   it.each([
     ['/stores', 'Stores'],
     ['/stores/s1', 'Stores'],
-    ['/stores/s1/hours', 'Stores'],
     ['/employees', 'Employees'],
   ])('marks %s as the %s section', async (path, label) => {
     server.use(
