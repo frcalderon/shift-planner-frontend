@@ -106,6 +106,44 @@ describe('store default hours page', () => {
     expect(row('Wednesday').queryByText('Times must be on a 15-minute grid.')).not.toBeInTheDocument()
   })
 
+  describe('409 SCHEDULE_CONFLICTS_WITH_SHIFTS', () => {
+    const shift = (id: string, dayOfWeek: number, startTime: string, endTime: string) => ({
+      id, assignmentId: 'a1', dayOfWeek, startTime, endTime, version: 0, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '',
+    })
+
+    it('lists the shifts sorted by day, with a fallback for unreadable ones, and keeps the edits', async () => {
+      useBackend(withDay(closedWeek(), 1, '09:00', '17:00'))
+      server.use(
+        http.put(url('/stores/s1/default-hours'), () =>
+          problem({ title: 'Conflict', status: 409, code: 'SCHEDULE_CONFLICTS_WITH_SHIFTS', shiftIds: ['gone-0001-xyz', 'sh2', 'sh1'] }, 409),
+        ),
+        http.get(url('/shifts/:id'), ({ params }) => {
+          const known: Record<string, ReturnType<typeof shift>> = { sh1: shift('sh1', 1, '16:00', '17:00'), sh2: shift('sh2', 3, '09:00', '12:00') }
+          return known[String(params.id)] ? HttpResponse.json(known[String(params.id)]) : problem({ title: 'Not Found', status: 404 }, 404)
+        }),
+      )
+      const user = userEvent.setup()
+      renderRoute('/stores/s1/hours')
+      await screen.findByRole('heading', { name: 'Default opening hours' })
+      fireEvent.change(row('Monday').getByLabelText('Closes'), { target: { value: '15:00' } })
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Shifts outside the new opening hours' })
+      await waitFor(() => expect(within(dialog).getAllByRole('listitem')).toHaveLength(3))
+      expect(within(dialog).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Monday 16:00–17:00',
+        'Wednesday 09:00–12:00',
+        'Shift gone-000 (details unavailable)',
+      ])
+      expect(within(dialog).queryByRole('link')).not.toBeInTheDocument()
+      expect(screen.queryByText('Opening hours saved.')).not.toBeInTheDocument()
+
+      await user.click(within(dialog).getByRole('button', { name: 'Understood' }))
+      expect(row('Monday').getByLabelText('Closes')).toHaveValue('15:00')
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    })
+  })
+
   it('resets the edits to the saved hours', async () => {
     useBackend(withDay(closedWeek(), 1, '09:00', '17:00'))
     const user = userEvent.setup()

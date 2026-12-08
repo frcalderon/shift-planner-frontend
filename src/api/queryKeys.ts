@@ -26,6 +26,8 @@ export const queryKeys = {
   weekOverview: (storeId: string, year: number, week: number) => ['weeks', storeId, year, week] as const,
   assignments: (storeId: string, year: number, week: number) => ['assignments', storeId, year, week] as const,
   shifts: (assignmentId: string) => ['shifts', assignmentId] as const,
+  /** The shifts named by a 409 SCHEDULE_CONFLICTS_WITH_SHIFTS, resolved one by one (`GET /shifts/{id}`). */
+  conflictShifts: (shiftIds: readonly string[]) => ['shifts', 'schedule-conflicts', ...shiftIds] as const,
   /** Mutation key of the planner's shift edits of one week (pending-shift locking, "last edit settled" checks). */
   shiftEdits: (storeId: string, year: number, week: number) => ['shift-edits', storeId, year, week] as const,
   employees: ['employees'] as const,

@@ -7,6 +7,8 @@ import { Button } from '../../ui/Button'
 import { FormError } from '../../ui/FormError'
 import { Modal } from '../../ui/Modal'
 import { useToast } from '../../ui/toast'
+import { ScheduleConflictsDialog } from './ScheduleConflictsDialog'
+import { conflictShiftIds } from './scheduleConflicts'
 import { useSaveWeekOverride } from './weekOverrideApi'
 import { WeeklyHoursEditor } from './WeeklyHoursEditor'
 import { hasErrors, toWeeklyHours, unplacedServerErrors, validateWeeklyHours, type WeeklyHoursDraft } from './weeklyHours'
@@ -14,14 +16,13 @@ import { hasErrors, toWeeklyHours, unplacedServerErrors, validateWeeklyHours, ty
 type Props = {
   plan: WeekPlan
   onClose: () => void
-  /** Called after the override is saved and the week overview has been refreshed. */
-  onSaved: () => void
 }
 
 /** Edits the opening hours of one week, starting from the effective schedule (`PUT …/schedules/{year}/{week}`). */
-export function WeekHoursDialog({ plan, onClose, onSaved }: Props) {
+export function WeekHoursDialog({ plan, onClose }: Props) {
   const [draft, setDraft] = useState<WeeklyHoursDraft>(plan.schedule)
   const [formError, setFormError] = useState<string | null>(null)
+  const [conflicts, setConflicts] = useState<string[] | null>(null)
   const server = useServerFieldErrors()
   const toast = useToast()
   const save = useSaveWeekOverride(plan.storeId, plan.week)
@@ -37,7 +38,6 @@ export function WeekHoursDialog({ plan, onClose, onSaved }: Props) {
       onSuccess: () => {
         toast.success('Opening hours of this week saved.')
         onClose()
-        onSaved()
       },
       onError: (error) => {
         if (isApiError(error) && error.status === 409 && error.code === 'WEEK_CLOSED') {
@@ -45,7 +45,9 @@ export function WeekHoursDialog({ plan, onClose, onSaved }: Props) {
           onClose()
           return
         }
-        // Every other failure (a future 409 SCHEDULE_CONFLICTS_WITH_SHIFTS included) keeps the dialog open.
+        // Every other failure keeps the dialog open; shift conflicts are listed on top of it.
+        const shiftIds = conflictShiftIds(error)
+        if (shiftIds) return setConflicts(shiftIds)
         if (!server.apply(error)) setFormError(errorMessage(error))
       },
     })
@@ -76,6 +78,16 @@ export function WeekHoursDialog({ plan, onClose, onSaved }: Props) {
           </Button>
         </div>
       </div>
+      {conflicts && (
+        <ScheduleConflictsDialog
+          storeId={plan.storeId}
+          shiftIds={conflicts}
+          week={plan.week}
+          plan={plan}
+          onClose={() => setConflicts(null)}
+          onNavigate={onClose}
+        />
+      )}
     </Modal>
   )
 }
