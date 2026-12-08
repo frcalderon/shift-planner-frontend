@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router'
+import { UserMenu } from '../auth'
 
 const links = [
   { to: '/', label: 'Planner', end: true },
@@ -25,8 +26,9 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
-          {/* User menu slot: placeholder until the auth issue (#5). */}
-          <div data-testid="user-menu-slot" className="ml-auto text-sm text-slate-400" />
+          <div data-testid="user-menu-slot" className="ml-auto">
+            <UserMenu />
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-[1600px] p-4">

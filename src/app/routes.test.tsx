@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { renderRoute } from '../test/render'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderRoute, withAuth } from '../test/render'
 import { currentIsoWeek } from '../domain/isoWeek'
 import { LAST_STORE_KEY } from './lastStore'
 
@@ -14,6 +14,16 @@ describe('routing', () => {
     renderRoute('/stores')
     expect(await screen.findByText('Shift Planner')).toBeInTheDocument()
     expect(screen.getByTestId('user-menu-slot')).toBeInTheDocument()
+  })
+
+  it('shows the user menu with the current user in the shell', async () => {
+    const logout = vi.fn()
+    const user = userEvent.setup()
+    renderRoute('/stores', { wrappers: [withAuth({ username: 'manager', roles: ['MANAGER', 'offline_access'], logout })] })
+    expect(await screen.findByText('manager')).toBeInTheDocument()
+    expect(screen.getByLabelText('Roles')).toHaveTextContent(/^MANAGER$/)
+    await user.click(screen.getByRole('button', { name: 'Logout' }))
+    expect(logout).toHaveBeenCalledTimes(1)
   })
 
   it('navigates with the nav links', async () => {
