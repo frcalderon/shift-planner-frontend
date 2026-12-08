@@ -47,6 +47,27 @@ npm run dev              # http://localhost:5173
 
 Open http://localhost:5173 and sign in with one of the dev users.
 
+## End-to-end tests (Playwright)
+
+The E2E tests in `e2e/` drive Chromium against the real stack (API + PostgreSQL + Keycloak). They are opt-in:
+`npm test` and the PR CI do not run them.
+
+1. Start the backend stack as described above (`docker compose up -d` and `./mvnw spring-boot:run`).
+2. Copy `.env.e2e.example` to `.env.e2e.local` (git-ignored) and fill in the dev users from the backend README
+   (`E2E_USERNAME`/`E2E_PASSWORD` for the manager, `E2E_ADMIN_USERNAME`/`E2E_ADMIN_PASSWORD` for the admin). The same
+   variables can come from the environment instead.
+3. Once: `npx playwright install chromium`.
+4. `npm run e2e`. Playwright starts `npm run dev` on 5173 unless it is already running. The HTML report goes to
+   `playwright-report/` (`npx playwright show-report`); traces and screenshots of failures to `test-results/`.
+
+Tests log in through the Keycloak form (`e2e/support/login.ts`; per-user state in `e2e/.auth/`, git-ignored) and
+create their data through the API with `TestApi` (`e2e/support/api.ts`): unique `e2e-<timestamp>-...` names, removed
+in `afterAll` via `cleanup()`.
+
+The `E2E` GitHub workflow (`.github/workflows/e2e.yml`, manual or on PRs to `main`) runs them against the backend's
+`develop` branch. It needs the repository secrets `E2E_USERNAME`, `E2E_PASSWORD`, `E2E_ADMIN_USERNAME` and
+`E2E_ADMIN_PASSWORD` (the dev realm users) and fails with a clear message if one is missing.
+
 ## Configuration
 
 All the settings are optional. The defaults point at the local backend and Keycloak, so no file is needed
@@ -73,6 +94,7 @@ Never commit `.env` files with real values; only `.env.example` is tracked.
 | `npm run build` | Type check (`tsc -b`) and production build into `dist/` |
 | `npm run preview` | Serves the production build on port 5173 |
 | `npm test` | Unit and integration tests (Vitest) |
+| `npm run e2e` | Playwright E2E tests against the real backend (see below; not part of `npm test`) |
 | `npm run lint` | Lint with oxlint |
 | `npx tsc -b` | Type check only |
 | `npm run api:types` | Regenerates `src/api/schema.d.ts` from `api/shift-planner-api.yaml` |

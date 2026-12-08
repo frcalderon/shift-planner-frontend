@@ -2,7 +2,9 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "ignorePatterns": [
     ".claude/**",
-    "dist/**"
+    "dist/**",
+    "playwright-report/**",
+    "test-results/**"
   ],
   "plugins": [
     "react",

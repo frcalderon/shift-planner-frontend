@@ -1,0 +1,129 @@
+name: E2E
+
+# End-to-end tests (Playwright) against the real backend: Spring Boot API + PostgreSQL + Keycloak.
+# Opt-in: manual run, or PRs into main. Not part of the default CI.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions), the dev users of the backend realm
+# (see "Authentication (Keycloak)" in the shift-planner-backend README):
+#   E2E_USERNAME, E2E_PASSWORD              user with role MANAGER
+#   E2E_ADMIN_USERNAME, E2E_ADMIN_PASSWORD  user with role ADMIN
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Playwright against the real backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      E2E_USERNAME: ${{ secrets.E2E_USERNAME }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_ADMIN_USERNAME: ${{ secrets.E2E_ADMIN_USERNAME }}
+      E2E_ADMIN_PASSWORD: ${{ secrets.E2E_ADMIN_PASSWORD }}
+    steps:
+      - name: Check E2E credentials
+        run: |
+          missing=""
+          for name in E2E_USERNAME E2E_PASSWORD E2E_ADMIN_USERNAME E2E_ADMIN_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing. Create them under Settings > Secrets and variables > Actions (dev users of the backend realm)."
+            exit 1
+          fi
+
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+        with:
+          path: shift-planner-frontend
+
+      - name: Checkout backend (develop)
+        uses: actions/checkout@v4
+        with:
+          repository: frcalderon/shift-planner-backend
+          ref: develop
+          path: shift-planner-backend
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: shift-planner-backend/pom.xml
+
+      # .tool-versions uses asdf format ("nodejs 24.x.y"); setup-node reads it directly.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: shift-planner-frontend/.tool-versions
+          cache: npm
+          cache-dependency-path: shift-planner-frontend/package-lock.json
+
+      - name: Start PostgreSQL and Keycloak
+        working-directory: shift-planner-backend
+        run: docker compose up -d --wait postgres keycloak
+
+      - name: Start the backend API
+        working-directory: shift-planner-backend
+        run: nohup ./mvnw -B -ntp spring-boot:run > "$RUNNER_TEMP/backend.log" 2>&1 &
+
+      - name: Wait for the backend and Keycloak
+        run: |
+          wait_for() {
+            for _ in $(seq 1 90); do
+              if curl -fsS "$1" > /dev/null 2>&1; then echo "$1 is up"; return 0; fi
+              sleep 2
+            done
+            echo "::error::Timed out waiting for $1"
+            tail -n 100 "$RUNNER_TEMP/backend.log" || true
+            return 1
+          }
+          wait_for http://localhost:8080/actuator/health
+          wait_for http://localhost:8180/realms/shift-planner/.well-known/openid-configuration
+
+      - name: Install frontend dependencies
+        working-directory: shift-planner-frontend
+        run: npm ci
+
+      - name: Install Playwright browser
+        working-directory: shift-planner-frontend
+        run: npx playwright install --with-deps chromium
+
+      # Playwright starts `npm run dev` (port 5173) itself.
+      - name: Run E2E tests
+        working-directory: shift-planner-frontend
+        run: npm run e2e
+
+      - name: Upload Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: shift-planner-frontend/playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload traces and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: shift-planner-frontend/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload backend log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-log
+          path: ${{ runner.temp }}/backend.log
+          if-no-files-found: ignore

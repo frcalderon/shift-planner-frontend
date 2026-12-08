@@ -1,0 +1,123 @@
+import { request, type APIRequestContext } from '@playwright/test'
+import { apiUrl, credentialsFor, keycloakRealm, keycloakUrl, type E2eRole } from './env'
+
+type Versioned = { id: string; version: number }
+export type StoreData = Versioned & { name: string }
+export type EmployeeData = Versioned & { name: string; email: string }
+export type AssignmentData = Versioned & { storeId: string; employeeId: string }
+
+/** Unique prefix of every record a run creates (`e2e-<timestamp>`), so runs never collide. */
+export const runPrefix = `e2e-${Date.now()}`
+
+/** Gets an access token for a dev user with the public `shift-planner-cli` client (password grant). */
+async function fetchToken(role: E2eRole): Promise<string> {
+  const { username, password } = credentialsFor(role)
+  const context = await request.newContext()
+  try {
+    const response = await context.post(`${keycloakUrl}/realms/${keycloakRealm}/protocol/openid-connect/token`, {
+      form: { client_id: 'shift-planner-cli', grant_type: 'password', username, password },
+    })
+    if (!response.ok()) throw new Error(`Token request failed with status ${response.status()}`)
+    return ((await response.json()) as { access_token: string }).access_token
+  } finally {
+    await context.dispose()
+  }
+}
+
+/**
+ * Test-data helper that talks to the REST API as a dev user. Everything it creates is tracked and removed by
+ * `cleanup()` (call it in `afterAll`), children before parents.
+ */
+export class TestApi {
+  private readonly stores: StoreData[] = []
+  private readonly employees: EmployeeData[] = []
+  private readonly assignments: AssignmentData[] = []
+  private counter = 0
+
+  private readonly context: APIRequestContext
+
+  private constructor(context: APIRequestContext) {
+    this.context = context
+  }
+
+  static async create(role: E2eRole = 'admin'): Promise<TestApi> {
+    const token = await fetchToken(role)
+    const context = await request.newContext({
+      baseURL: `${apiUrl}/`,
+      extraHTTPHeaders: { Authorization: `Bearer ${token}` },
+    })
+    return new TestApi(context)
+  }
+
+  /** A unique name, e.g. `e2e-1733650000000-store-1`. */
+  uniqueName(kind: string): string {
+    this.counter += 1
+    return `${runPrefix}-${kind}-${this.counter}`
+  }
+
+  async createStore(name = this.uniqueName('store')): Promise<StoreData> {
+    const store = await this.post<StoreData>('stores', { name })
+    this.stores.push(store)
+    return store
+  }
+
+  async createEmployee(name = this.uniqueName('employee'), defaultContractedHours = 40): Promise<EmployeeData> {
+    // Emails are unique: derive it from the (unique) name.
+    const employee = await this.post<EmployeeData>('employees', {
+      name,
+      email: `${name}@example.com`,
+      defaultContractedHours,
+    })
+    this.employees.push(employee)
+    return employee
+  }
+
+  async createAssignment(
+    storeId: string,
+    employeeId: string,
+    year: number,
+    week: number,
+    contractedHours?: number,
+  ): Promise<AssignmentData> {
+    const assignment = await this.post<AssignmentData>(`stores/${storeId}/weeks/${year}/${week}/assignments`, {
+      employeeId,
+      ...(contractedHours === undefined ? {} : { contractedHours }),
+    })
+    this.assignments.push(assignment)
+    return assignment
+  }
+
+  /** Deletes everything this helper created (assignments, then employees and stores) and disposes the client. */
+  async cleanup(): Promise<void> {
+    for (const assignment of this.assignments.splice(0).reverse()) {
+      await this.remove('assignments', assignment)
+    }
+    for (const employee of this.employees.splice(0).reverse()) {
+      await this.remove('employees', employee)
+    }
+    for (const store of this.stores.splice(0).reverse()) {
+      await this.remove('stores', store)
+    }
+    await this.context.dispose()
+  }
+
+  private async post<T>(path: string, data: unknown): Promise<T> {
+    const response = await this.context.post(path, { data })
+    if (!response.ok()) {
+      throw new Error(`POST ${path} failed with status ${response.status()}: ${await response.text()}`)
+    }
+    return (await response.json()) as T
+  }
+
+  /** Best effort: the record may already be gone (deleted by the test, or with its parent). */
+  private async remove(collection: string, item: Versioned): Promise<void> {
+    const url = `${collection}/${item.id}`
+    const current = await this.context.get(url)
+    if (current.status() === 404) return
+    const version = current.ok() ? ((await current.json()) as Versioned).version : item.version
+    const response = await this.context.delete(url, { headers: { 'If-Match': String(version) } })
+    if (!response.ok() && response.status() !== 404) {
+      throw new Error(`DELETE ${url} failed with status ${response.status()}: ${await response.text()}`)
+    }
+  }
+}

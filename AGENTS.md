@@ -8,7 +8,7 @@ and authenticates with Keycloak. `README.md` explains how to run it locally with
 - Tests: Vitest (unit and integration), Testing Library + user-event + jest-dom, MSW for HTTP mocks.
 - Lint: oxlint (`.oxlintrc.json`).
 - Planned libraries (per the feature document): React Router, keycloak-js (login), openapi-typescript + openapi-fetch,
-  TanStack Query, Playwright (E2E). Do not add other runtime dependencies without a strong reason.
+  TanStack Query, Playwright (E2E, installed). Do not add other runtime dependencies without a strong reason.
 
 ## Commands
 | Action | Command |
@@ -20,6 +20,7 @@ and authenticates with Keycloak. `README.md` explains how to run it locally with
 | Lint | `npm run lint` |
 | Build (type check + bundle) | `npm run build` |
 | Preview the build (port 5173) | `npm run preview` |
+| E2E (needs the backend stack, see README; creds in `.env.e2e.local`) | `npm run e2e` |
 | Regenerate API types from `api/shift-planner-api.yaml` | `npm run api:types` |
 | Download the spec from a running backend | `npm run api:fetch-spec` (optional `SPEC_URL`) |
 
@@ -57,7 +58,10 @@ Run `npm run lint`, `npx tsc -b`, `npm test` and `npm run build` before reportin
 - Unit tests (Vitest) for all pure logic and hooks.
 - Integration tests (Vitest + Testing Library + MSW) for every screen or flow that touches the API, including error
   paths (400 field errors, 409 codes, 412 stale version).
-- E2E (Playwright, against the real backend and Keycloak) for critical flows, run as an opt-in workflow.
+- E2E (Playwright, against the real backend and Keycloak) for critical flows, run as an opt-in workflow. Specs and
+  helpers live in `e2e/` (own `tsconfig.e2e.json`, excluded from Vitest); data is created through the API with
+  `TestApi` using unique `e2e-<timestamp>` names and removed in `afterAll`. Credentials come from `E2E_*` env
+  variables (`.env.e2e.local`, git-ignored); never commit them.
 - Never disable or skip tests to make them pass. Report real command output.
 
 ## Git workflow
