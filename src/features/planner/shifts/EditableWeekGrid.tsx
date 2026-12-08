@@ -84,6 +84,12 @@ export function EditableWeekGrid({ plan, lanes, activeAssignmentId, onPreviewCha
     [planPreview, toast],
   )
 
+  // The page only hears about previews that would be accepted (live stats ignore the red ones).
+  const reportPreview = useCallback(
+    (preview: DragPreview) => onPreviewChange?.(preview && validatePreview(preview) ? preview : null),
+    [onPreviewChange, validatePreview],
+  )
+
   return (
     <WeekGrid
       schedule={plan.schedule}
@@ -93,7 +99,7 @@ export function EditableWeekGrid({ plan, lanes, activeAssignmentId, onPreviewCha
       readOnly={plan.closed || activeAssignmentId === null}
       pendingShiftIds={pendingShiftIds}
       onIntent={(intent) => void onIntent(intent)}
-      onPreviewChange={onPreviewChange}
+      onPreviewChange={onPreviewChange ? reportPreview : undefined}
       dayHeaderExtra={dayHeaderExtra}
       validatePreview={validatePreview}
       onDropRejected={onDropRejected}
