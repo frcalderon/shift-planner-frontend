@@ -116,7 +116,7 @@ export interface paths {
         get: operations["getDefaultHours"];
         /**
          * Replace the default weekly opening hours of a store
-         * @description Replaces the 7 days at once (last write wins, no `If-Match`). The days may come in any order but must be exactly 7 different ones (`dayOfWeek` 1 = Monday ... 7 = Sunday). An open day (`closed: false`) needs `opensAt` and `closesAt` as `HH:mm` on a 15-minute grid with `opensAt` before `closesAt` (latest closing time is `23:45`); a closed day (`closed: true`) must not carry hours. The response lists the days from Monday to Sunday.
+         * @description Replaces the 7 days at once (last write wins, no `If-Match`). The days may come in any order but must be exactly 7 different ones (`dayOfWeek` 1 = Monday ... 7 = Sunday). An open day (`closed: false`) needs `opensAt` and `closesAt` as `HH:mm` on a 15-minute grid with `opensAt` before `closesAt` (latest closing time is `23:45`); a closed day (`closed: true`) must not carry hours. The response lists the days from Monday to Sunday. The change is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when it leaves shifts outside the new hours in the current ISO week or later ones; weeks with their own override and closed weeks are not checked.
          */
         put: operations["replaceDefaultHours"];
         post?: never;
@@ -147,13 +147,13 @@ export interface paths {
         get: operations["getWeekSchedule"];
         /**
          * Create or replace the opening hours override of a week
-         * @description Creates or replaces the 7 days of the override for the ISO week (`year` is the ISO week-based year; week 53 only exists in long years). Same rules and last-write-wins semantics as the default hours. Deleting the override restores the default hours.
+         * @description Creates or replaces the 7 days of the override for the ISO week (`year` is the ISO week-based year; week 53 only exists in long years). Same rules and last-write-wins semantics as the default hours. Deleting the override restores the default hours. A closed week is rejected with 409 `WEEK_CLOSED` (checked first); new hours that leave shifts of the week outside them are rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS`.
          */
         put: operations["replaceWeekSchedule"];
         post?: never;
         /**
          * Delete the opening hours override of a week
-         * @description 404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override.
+         * @description 404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override (checked first). Removing the override is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when the default hours would leave shifts of the week outside them.
          */
         delete: operations["deleteWeekSchedule"];
         options?: never;
@@ -236,6 +236,33 @@ export interface paths {
          * @description Irreversible. Converts `plannedHours - contractedHours` of each assignment of the week into a `WEEK_CLOSURE` balance movement (positive means the company owes hours to the employee; an assignment without shifts counts as 0.00 planned hours, so it yields a negative movement equal to its contracted hours) and records the closure, all in one transaction: if anything fails nothing is persisted. Assignments whose hours match exactly get no movement; a week without assignments closes with an empty `movements`. Only weeks that have ended can be closed (the Sunday has passed in the application time zone): otherwise 409 `WEEK_NOT_ENDED`. Closing an already closed week, also when two requests race, answers 409 `WEEK_ALREADY_CLOSED`. `closedBy` is the authenticated user. Any authenticated user can close for now.
          */
         post: operations["closeWeek"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stores/{storeId}/weeks/{year}/{week}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Store identifier */
+                storeId: components["parameters"]["StoreIdPath"];
+                /** @description ISO week-based year (1-9999) */
+                year: components["parameters"]["IsoYear"];
+                /** @description ISO week number (1-53; 53 only exists in years with 53 weeks) */
+                week: components["parameters"]["IsoWeekNumber"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a planned week of a store
+         * @description Stores what is planned for the week as the published state (one snapshot per employee: contracted hours and shifts) and notifies the affected employees by email after the commit (asynchronous, best effort). The first publication notifies every assigned employee; publishing again notifies only employees that were added, whose shifts or contracted hours changed since the last publication, or that were removed from the week (the previous snapshot is replaced). Publishing without changes answers 201 with an empty `notifiedEmployeeIds` and sends nothing. Errors, in order: 400 invalid week, 404 unknown store (403 for a manager of another store), 409 `WEEK_CLOSED`, 409 `WEEK_ALREADY_ENDED` (the Sunday has passed in the application time zone) and 409 `WEEK_WITHOUT_ASSIGNMENTS` (only when the week was never published). `publishedBy` is the authenticated user. Concurrent publications of the same week are serialized.
+         */
+        post: operations["publishWeek"];
         delete?: never;
         options?: never;
         head?: never;
@@ -440,10 +467,80 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/managers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the managers (users with the MANAGER role in Keycloak), ordered by username
+         * @description Read from Keycloak on every call; answers 503 when Keycloak cannot be reached.
+         */
+        get: operations["listManagers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/managers/{managerId}/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Keycloak id of the manager (the `sub` of their tokens) */
+                managerId: components["parameters"]["ManagerId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Stores assigned to a manager
+         * @description Does not consult Keycloak, so it also answers for ids of managers that no longer exist there.
+         */
+        get: operations["getManagerStores"];
+        /**
+         * Replace the stores assigned to a manager
+         * @description Idempotent: the given set becomes the manager's stores (an empty list removes all of them). `404` when the id is not a user with the MANAGER role in Keycloak or when some store does not exist.
+         */
+        put: operations["replaceManagerStores"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ManagerResponse: {
+            /**
+             * @description Keycloak user id (the `sub` claim of the manager's tokens)
+             * @example 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
+             */
+            id: string;
+            /** @example manager */
+            username: string;
+            /** @example Marta */
+            firstName?: string | null;
+            /** @example Gómez */
+            lastName?: string | null;
+            /** @example marta@example.com */
+            email?: string | null;
+        };
+        ManagerStoresRequest: {
+            /** @description Replaces the whole set; duplicates are ignored */
+            storeIds: string[];
+        };
+        ManagerStoresResponse: {
+            managerId: string;
+            storeIds: string[];
+        };
         StoreRequest: {
             /**
              * @description Must not be blank
@@ -1010,8 +1107,22 @@ export interface components {
              * @example 0
              */
             version: number;
+            /**
+             * @description Whether the assignment is new or its shifts or contracted hours differ from the last publication; `false` while the week has never been published
+             * @example false
+             */
+            changedSincePublication: boolean;
             /** @description Ordered by day of week and start time */
             shifts: components["schemas"]["ShiftResponse"][];
+        };
+        RemovedEmployee: {
+            /**
+             * Format: uuid
+             * @example 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a99
+             */
+            employeeId: string;
+            /** @example Marta Gil */
+            employeeName: string;
         };
         WeekOverviewResponse: {
             /**
@@ -1057,6 +1168,25 @@ export interface components {
             closedAt: string | null;
             /** @description Who closed the week; `null` while it is open */
             closedBy: string | null;
+            /**
+             * @description Whether the week has been published
+             * @example false
+             */
+            published: boolean;
+            /**
+             * Format: date-time
+             * @description When the week was last published; `null` while it has never been published
+             */
+            publishedAt: string | null;
+            /** @description Who last published the week; `null` while it has never been published */
+            publishedBy: string | null;
+            /**
+             * @description Whether the plan differs from the last publication (an assignment is new or changed, or an employee was removed); `false` while the week has never been published
+             * @example false
+             */
+            changedSincePublication: boolean;
+            /** @description Employees in the last publication that no longer have an assignment this week; empty when none */
+            removedEmployees: components["schemas"]["RemovedEmployee"][];
         };
         WeekClosureResponse: {
             /**
@@ -1087,8 +1217,46 @@ export interface components {
             /** @description One `WEEK_CLOSURE` movement per assignment whose difference is not zero (empty when every assignment matches) */
             movements: components["schemas"]["BalanceMovementResponse"][];
         };
+        WeekPublicationResponse: {
+            /**
+             * Format: uuid
+             * @example 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+             */
+            storeId: string;
+            /**
+             * Format: int32
+             * @example 2026
+             */
+            year: number;
+            /**
+             * Format: int32
+             * @example 50
+             */
+            week: number;
+            /**
+             * Format: date-time
+             * @example 2026-12-07T09:00:00.123456Z
+             */
+            publishedAt: string;
+            /**
+             * @description Username of the authenticated user that published the week
+             * @example admin
+             */
+            publishedBy: string;
+            /** @description Employees an email is attempted for (delivery is best effort); empty when nothing changed since the last publication */
+            notifiedEmployeeIds: string[];
+        };
     };
     responses: {
+        /** @description The identity provider (Keycloak) cannot be reached; the rest of the API is unaffected */
+        ServiceUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description Invalid request; validation errors include the detail per field. Also returned for a malformed body, an invalid identifier or an `If-Match` that is not a non-negative integer. */
         BadRequest: {
             headers: {
@@ -1159,6 +1327,26 @@ export interface components {
                 "application/json": components["schemas"]["BusinessProblemDetail"];
             };
         };
+        /** @description The new opening hours leave existing shifts outside them; `code` is `SCHEDULE_CONFLICTS_WITH_SHIFTS` and the member `shiftIds` lists the shifts (UUIDs) that would no longer fit */
+        ScheduleConflictsWithShifts: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["BusinessProblemDetail"];
+                "application/json": components["schemas"]["BusinessProblemDetail"];
+            };
+        };
+        /** @description `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `SCHEDULE_CONFLICTS_WITH_SHIFTS` (the hours that would apply to the week leave existing shifts outside them; member `shiftIds`) */
+        WeekScheduleConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["BusinessProblemDetail"];
+                "application/json": components["schemas"]["BusinessProblemDetail"];
+            };
+        };
         /** @description `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `EMPLOYEE_ALREADY_ASSIGNED` (the employee is already assigned to the store for that ISO week; member `employeeId`) */
         EmployeeAlreadyAssigned: {
             headers: {
@@ -1189,6 +1377,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
+        /** @description The token is valid but the user lacks the required role: `ADMIN` or `MANAGER` for every operation, and `ADMIN` only for creating, updating and deleting stores and employees, closing a week and creating balance adjustments. A MANAGER also gets 403 on any data of a store that is not assigned to them (see `/managers/{managerId}/stores`). */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description Unexpected error; the body never includes internal details */
         InternalServerError: {
             headers: {
@@ -1201,6 +1398,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Keycloak id of the manager (the `sub` of their tokens) */
+        ManagerId: string;
         /** @description The `version` of the resource the client last read (the `version` field of the response). It must be a non-negative integer such as `3`; an empty value counts as missing (428) and any other value is rejected with 400. */
         IfMatch: number;
         /** @description Store identifier */
@@ -1257,6 +1456,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -1284,6 +1484,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -1310,6 +1511,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1344,6 +1546,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             412: components["responses"]["PreconditionFailed"];
             428: components["responses"]["PreconditionRequired"];
@@ -1374,6 +1577,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
@@ -1406,6 +1610,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -1433,6 +1638,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["EmployeeEmailTaken"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1460,6 +1666,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1494,6 +1701,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["EmployeeEmailTaken"];
             412: components["responses"]["PreconditionFailed"];
@@ -1525,6 +1733,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
@@ -1555,6 +1764,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1586,7 +1796,9 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["ScheduleConflictsWithShifts"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -1617,6 +1829,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1652,8 +1865,9 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["WeekClosed"];
+            409: components["responses"]["WeekScheduleConflict"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -1682,8 +1896,9 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["WeekClosed"];
+            409: components["responses"]["WeekScheduleConflict"];
             500: components["responses"]["InternalServerError"];
         };
     };
@@ -1714,6 +1929,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1745,6 +1961,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1776,8 +1993,51 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description The week has not ended yet (`WEEK_NOT_ENDED`) or it is already closed (`WEEK_ALREADY_CLOSED`); both carry `storeId`, `year` and `week` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BusinessProblemDetail"];
+                    "application/json": components["schemas"]["BusinessProblemDetail"];
+                };
+            };
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    publishWeek: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Store identifier */
+                storeId: components["parameters"]["StoreIdPath"];
+                /** @description ISO week-based year (1-9999) */
+                year: components["parameters"]["IsoYear"];
+                /** @description ISO week number (1-53; 53 only exists in years with 53 weeks) */
+                week: components["parameters"]["IsoWeekNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Week published */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeekPublicationResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The week is closed (`WEEK_CLOSED`), has already ended (`WEEK_ALREADY_ENDED`) or has no assignments (`WEEK_WITHOUT_ASSIGNMENTS`); all carry `storeId`, `year` and `week` */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1826,6 +2086,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1857,6 +2118,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -1892,6 +2154,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["EmployeeAlreadyAssigned"];
             500: components["responses"]["InternalServerError"];
@@ -1927,6 +2190,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["WeekClosed"];
             412: components["responses"]["PreconditionFailed"];
@@ -1958,6 +2222,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["WeekClosed"];
             412: components["responses"]["PreconditionFailed"];
@@ -2008,6 +2273,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -2035,6 +2301,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -2063,6 +2330,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["ShiftRuleViolation"];
             500: components["responses"]["InternalServerError"];
@@ -2091,6 +2359,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
         };
@@ -2125,6 +2394,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["ShiftRuleViolation"];
             412: components["responses"]["PreconditionFailed"];
@@ -2156,6 +2426,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["WeekClosed"];
             412: components["responses"]["PreconditionFailed"];
@@ -2186,8 +2457,92 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             500: components["responses"]["InternalServerError"];
+        };
+    };
+    listManagers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Managers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerResponse"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getManagerStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Keycloak id of the manager (the `sub` of their tokens) */
+                managerId: components["parameters"]["ManagerId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assigned stores */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerStoresResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    replaceManagerStores: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Keycloak id of the manager (the `sub` of their tokens) */
+                managerId: components["parameters"]["ManagerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManagerStoresRequest"];
+            };
+        };
+        responses: {
+            /** @description Assigned stores after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagerStoresResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
 }
