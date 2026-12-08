@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { RouterProvider } from 'react-router'
+import { ConfirmProvider } from '../ui/confirm'
 import { ToastProvider } from '../ui/toast'
 import { QueryProvider } from './QueryProvider'
 import { createAppRouter } from './routes'
@@ -13,7 +14,9 @@ export function App() {
   return (
     <ToastProvider>
       <QueryProvider>
-        <RouterProvider router={router} />
+        <ConfirmProvider>
+          <RouterProvider router={router} />
+        </ConfirmProvider>
       </QueryProvider>
     </ToastProvider>
   )

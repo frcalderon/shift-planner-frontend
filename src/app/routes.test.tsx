@@ -1,14 +1,33 @@
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { config } from '../config'
+import { server } from '../test/server'
 import { renderRoute, withAuth } from '../test/render'
 import { currentIsoWeek } from '../domain/isoWeek'
 import { LAST_STORE_KEY } from './lastStore'
 
+// The shared `api` asks Keycloak for a token: answer with a fake one.
+vi.mock('../auth/keycloak', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../auth/keycloak')>()),
+  getAccessToken: async () => 'test-token',
+}))
+
+const store = { id: 's1', name: 'Downtown', address: null, version: 0, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '' }
+
 const heading = (name: string | RegExp) => screen.findByRole('heading', { name, level: 1 })
 
 describe('routing', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    server.use(
+      http.get(`${config.apiBaseUrl}/stores`, () =>
+        HttpResponse.json({ content: [store], page: { number: 0, size: 20, totalElements: 1, totalPages: 1 } }),
+      ),
+      http.get(`${config.apiBaseUrl}/stores/s1`, () => HttpResponse.json(store)),
+    )
+  })
 
   it('shows the app name and the user menu slot in the shell', async () => {
     renderRoute('/stores')
@@ -54,7 +73,8 @@ describe('routing', () => {
   })
 
   it.each([
-    ['/stores/s1', 'Store s1'],
+    ['/stores/s1', 'Downtown'],
+    ['/stores/s1/hours', 'Default opening hours of store s1'],
     ['/employees/e7', 'Employee e7'],
   ])('renders param route %s', async (path, title) => {
     renderRoute(path)

@@ -87,6 +87,17 @@ export class TestApi {
     return assignment
   }
 
+  /**
+   * Safety net for stores created through the UI (not tracked by this helper): deletes the stores with these exact
+   * names, if they still exist (the test normally deleted them already). Names are unique per run.
+   */
+  async removeStoresNamed(...names: string[]): Promise<void> {
+    const response = await this.context.get('stores?size=100')
+    if (!response.ok()) return
+    const { content } = (await response.json()) as { content: (Versioned & { name: string })[] }
+    for (const store of content.filter((item) => names.includes(item.name))) await this.remove('stores', store)
+  }
+
   /** Deletes everything this helper created (assignments, then employees and stores) and disposes the client. */
   async cleanup(): Promise<void> {
     const errors: string[] = []
