@@ -67,3 +67,14 @@ describe('validateAssignmentHours', () => {
     expect(validateAssignmentHours('1.234', { required: false }).error).toBe('Use at most 2 decimal places.')
   })
 })
+
+describe('validateAssignmentHours range', () => {
+  it('accepts the 0 and 168 limits', () => {
+    expect(validateAssignmentHours('0', { required: true })).toEqual({ hours: 0 })
+    expect(validateAssignmentHours('168', { required: true })).toEqual({ hours: 168 })
+  })
+
+  it('rejects more than 168 hours', () => {
+    expect(validateAssignmentHours('168.25', { required: true })).toEqual({ error: 'Use between 0 and 168 hours.' })
+  })
+})

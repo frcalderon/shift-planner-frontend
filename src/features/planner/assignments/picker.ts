@@ -30,6 +30,7 @@ export function validateAssignmentHours(text: string, { required }: { required: 
   if (text.trim() === '') return required ? { error: 'Contracted hours are required.' } : {}
   const hours = parseHoursInput(text)
   if (hours === null) return { error: 'Enter a number, for example 37.5.' }
+  if (hours < 0 || hours > 168) return { error: 'Use between 0 and 168 hours.' }
   if (!hasAtMostTwoDecimals(hours)) return { error: 'Use at most 2 decimal places.' }
   return { hours }
 }
