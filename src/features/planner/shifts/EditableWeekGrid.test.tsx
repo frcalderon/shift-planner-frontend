@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { axeViolations } from '../../../test/axe'
 import { routes } from '../../../app/routes'
 import { dragInColumn } from '../../../test/pointer'
 import { composeWrappers, withAuth, withConfirm, withQuery, withToasts } from '../../../test/render'
@@ -180,5 +181,47 @@ describe('editing shifts on the planner grid', () => {
     await waitFor(() => expect(backend.writes()).toEqual(['POST → 201']))
     expect(backend.shiftsOf('s1').find((s) => s.dayOfWeek === 3)).toMatchObject({ assignmentId: 'a2' })
     expect(backend.shiftsOf('s1').filter((s) => s.assignmentId === ANA)).toHaveLength(2)
+  })
+  describe('keyboard', () => {
+    it('Delete asks for confirmation, then sends the DELETE', async () => {
+      const user = userEvent.setup()
+      const { backend, day } = await setup()
+      within(day('Tuesday')).getByRole('group', { name: 'Ben Ortiz · Tue 10:00–14:00 · 4.00 h' }).focus()
+      await user.keyboard('{Delete}')
+      const dialog = await screen.findByRole('alertdialog', { name: 'Delete shift' })
+      expect(backend.writes()).toEqual([])
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(backend.writes()).toEqual(['DELETE sh3 @0 → 204']))
+      expect(within(day('Tuesday')).queryByText('Ben Ortiz')).not.toBeInTheDocument()
+    })
+
+    it('arrows move and resize through the same PUT path', async () => {
+      const user = userEvent.setup()
+      const { backend, day } = await setup()
+      within(day('Tuesday')).getByRole('group', { name: 'Ben Ortiz · Tue 10:00–14:00 · 4.00 h' }).focus()
+      await user.keyboard('{ArrowDown}')
+      expect(await within(day('Tuesday')).findByText(/10:15 – 14:15/)).toBeInTheDocument()
+      await waitFor(() => expect(backend.writes()).toEqual(['PUT sh3 @0 → 200']))
+      expect(backend.shiftsOf('s1').find((s) => s.id === 'sh3')).toMatchObject({ startTime: '10:15', endTime: '14:15' })
+    })
+
+    it('Enter on an empty cell creates a one-hour shift (POST)', async () => {
+      const user = userEvent.setup()
+      const { backend, day } = await setup()
+      day('Wednesday').focus()
+      await user.keyboard('{ArrowDown}{Enter}')
+      expect(await within(day('Wednesday')).findByText(/09:15 – 10:15/)).toBeInTheDocument()
+      await waitFor(() => expect(backend.writes()).toEqual(['POST → 201']))
+    })
+
+    it('has no focusable columns or shift commands in a closed week', async () => {
+      const { day } = await setup({ closed: true })
+      expect(day('Wednesday')).not.toHaveAttribute('tabindex')
+    })
+  })
+
+  it('has no detectable accessibility violations (axe smoke)', async () => {
+    await setup()
+    expect(await axeViolations()).toEqual([])
   })
 })

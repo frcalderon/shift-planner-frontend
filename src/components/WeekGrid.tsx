@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useId, useMemo, type ReactNode } from 'react'
 import { formatTime, generateCells } from '../domain/time'
 import { DAYS_OF_WEEK, DAY_NAME } from '../domain/types'
 import type { DayOfWeek, Shift, WeeklyHours } from '../domain/types'
@@ -76,12 +76,14 @@ export function WeekGrid({
     return byDay
   }, [shifts])
 
+  const helpId = useId()
+  const editable = !readOnly && !!onIntent
   const totalHeight = globalCells.length * CELL_HEIGHT
 
   return (
-    <section className="overflow-x-auto rounded-lg border border-slate-200 bg-white p-4">
+    <section aria-labelledby={`${helpId}-title`} className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold text-slate-700">
+        <h2 id={`${helpId}-title`} className="text-sm font-semibold text-slate-700">
           Weekly schedule
         </h2>
 
@@ -99,25 +101,34 @@ export function WeekGrid({
         </div>
       </div>
 
+      {editable && (
+        <p id={helpId} className="mb-3 text-xs text-slate-600">
+          Keyboard: Tab to a day, Up/Down to pick a time, Enter adds a one-hour shift. On a shift, Up/Down moves it by 15
+          minutes, Shift+Up/Down changes its end, Alt+Up/Down its start, Delete removes it.
+        </p>
+      )}
+
+      {/* Scrolls both ways on small screens: the time axis and the day names stay in view (sticky). */}
+      <div data-grid-scroller tabIndex={0} aria-label="Weekly schedule grid" role="region" className="overflow-x-auto max-lg:max-h-[75vh] max-lg:overflow-y-auto">
       <div className="grid min-w-[900px] grid-cols-[56px_repeat(7,minmax(0,1fr))]">
-        <div />
+        <div className="sticky top-0 left-0 z-30 bg-white" />
 
         {DAYS_OF_WEEK.map((day) => (
           <div
             key={day}
-            className="pb-1 text-center text-xs font-medium text-slate-500"
+            className="sticky top-0 z-20 bg-white pb-1 text-center text-xs font-medium text-slate-600"
           >
             {DAY_NAME[day]}
             {dayHeaderExtra?.(day)}
           </div>
         ))}
 
-        <div className="relative" style={{ height: totalHeight }}>
+        <div className="sticky left-0 z-10 bg-white" style={{ height: totalHeight }}>
           {globalCells.map((minute) =>
             minute % 60 === 0 ? (
               <div
                 key={minute}
-                className="absolute right-0 -translate-y-1/2 pr-2 text-[10px] text-slate-400"
+                className="absolute right-0 -translate-y-1/2 pr-2 text-[10px] text-slate-600"
                 style={{
                   top: ((minute - minOpen) / STEP) * CELL_HEIGHT,
                 }}
@@ -146,8 +157,10 @@ export function WeekGrid({
             onPreviewChange={onPreviewChange}
             validatePreview={validatePreview}
             onDropRejected={onDropRejected}
+            keyboardHelpId={editable ? helpId : undefined}
           />
         ))}
+      </div>
       </div>
     </section>
   )

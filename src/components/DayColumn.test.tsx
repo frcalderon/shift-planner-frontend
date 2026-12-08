@@ -1,4 +1,5 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { dragInColumn } from '../test/pointer'
 import { renderWithProviders } from '../test/render'
@@ -184,5 +185,85 @@ describe('cancelling, preview and locking', () => {
     const { onPreviewChange } = renderGrid({ onIntent: undefined })
     dragInColumn(monday(), y(900), { via: [y(960)] })
     expect(onPreviewChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('keyboard', () => {
+  const block = () => screen.getByRole('group', { name: 'Ana · Mon 11:00–13:00 · 2.00 h' })
+
+  it('names the block with employee, day, times and duration, and makes it focusable', () => {
+    renderGrid()
+    expect(block()).toHaveAttribute('tabindex', '0')
+  })
+
+  it('moves by one step with Up/Down', async () => {
+    const user = userEvent.setup()
+    const { onIntent } = renderGrid()
+    block().focus()
+    await user.keyboard('{ArrowDown}')
+    expect(onIntent).toHaveBeenLastCalledWith({ kind: 'update', shiftId: 's1', range: { start: 675, end: 795 } })
+    await user.keyboard('{ArrowUp}')
+    expect(onIntent).toHaveBeenLastCalledWith({ kind: 'update', shiftId: 's1', range: { start: 645, end: 765 } })
+  })
+
+  it('resizes the end with Shift and the start with Alt, never below one step', async () => {
+    const user = userEvent.setup()
+    const { onIntent } = renderGrid()
+    block().focus()
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+    expect(onIntent).toHaveBeenLastCalledWith({ kind: 'update', shiftId: 's1', range: { start: 660, end: 795 } })
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    expect(onIntent).toHaveBeenLastCalledWith({ kind: 'update', shiftId: 's1', range: { start: 645, end: 780 } })
+  })
+
+  it('does not move past the opening hours', async () => {
+    const user = userEvent.setup()
+    const { onIntent } = renderGrid({ shifts: [{ ...s1, start: 600, end: 720 }] })
+    screen.getByRole('group', { name: 'Ana · Mon 10:00–12:00 · 2.00 h' }).focus()
+    await user.keyboard('{ArrowUp}')
+    expect(onIntent).not.toHaveBeenCalled()
+  })
+
+  it('emits a delete intent on Delete and Backspace', async () => {
+    const user = userEvent.setup()
+    const { onIntent } = renderGrid()
+    block().focus()
+    await user.keyboard('{Delete}')
+    await user.keyboard('{Backspace}')
+    expect(onIntent).toHaveBeenCalledTimes(2)
+    expect(onIntent).toHaveBeenLastCalledWith({ kind: 'delete', shiftId: 's1' })
+  })
+
+  it('ignores the keys while the shift is saving or the grid is read-only', async () => {
+    const user = userEvent.setup()
+    const pending = renderGrid({ pendingShiftIds: new Set(['s1']) })
+    screen.getByRole('group', { name: /Ana · Mon 11:00–13:00 · 2.00 h · saving/ }).focus()
+    await user.keyboard('{Delete}{ArrowDown}')
+    expect(pending.onIntent).not.toHaveBeenCalled()
+  })
+
+  it('moves a cell cursor on the column and creates a one-hour shift with Enter', async () => {
+    const user = userEvent.setup()
+    const { onIntent } = renderGrid({ shifts: [] })
+    act(() => monday().focus())
+    expect(monday()).toHaveTextContent('10:00. Press Enter to add a one-hour shift for Ana.')
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(onIntent).toHaveBeenCalledExactlyOnceWith({ kind: 'create', assignmentId: 'a1', day: 1, range: { start: 630, end: 690 } })
+  })
+
+  it('keeps the new shift inside the closing time and the cursor inside the day', async () => {
+    const user = userEvent.setup()
+    const { onIntent } = renderGrid({ shifts: [] })
+    monday().focus()
+    await user.keyboard('{ArrowUp}{Enter}')
+    expect(onIntent).toHaveBeenLastCalledWith(expect.objectContaining({ range: { start: 600, end: 660 } }))
+    await user.keyboard('{ArrowDown>40/}{Enter}')
+    expect(onIntent).toHaveBeenLastCalledWith(expect.objectContaining({ range: { start: 1065, end: 1080 } }))
+  })
+
+  it('is not focusable when closed, read-only or without an active assignment', () => {
+    renderGrid({ activeAssignmentId: null })
+    expect(monday()).not.toHaveAttribute('tabindex')
+    expect(screen.getByRole('group', { name: 'Tuesday' })).not.toHaveAttribute('tabindex')
   })
 })
