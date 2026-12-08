@@ -91,3 +91,13 @@ export function weeklyHoursEqual(a: WeeklyHoursDraft, b: WeeklyHoursDraft): bool
 /** Backend field path of a day's input: index 0 = Monday (`days[0].opensAt`). */
 export const fieldPath = (day: DayOfWeek, field: 'opensAt' | 'closesAt') => `days[${day - 1}].${field}`
 export const dayPath = (day: DayOfWeek) => `days[${day - 1}]`
+
+/** Paths the editor can show on a row: `days[0]` to `days[6]`, with or without `.opensAt` / `.closesAt`. */
+const ROW_PATH = /^days\[[0-6]\](\.(opensAt|closesAt))?$/
+
+/** Messages of server errors the editor cannot place on a row (unknown path or day index), to show with the form. */
+export function unplacedServerErrors(errors: Record<string, string>): string[] {
+  return Object.entries(errors)
+    .filter(([path]) => !ROW_PATH.test(path))
+    .map(([, message]) => message)
+}

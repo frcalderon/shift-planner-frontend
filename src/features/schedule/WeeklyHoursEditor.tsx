@@ -35,13 +35,23 @@ export function WeeklyHoursEditor({ value, onChange, serverErrors = {}, onEditFi
           hours={value[day]}
           opensError={clientErrors[day]?.opensAt ?? serverErrors[fieldPath(day, 'opensAt')]}
           closesError={clientErrors[day]?.closesAt ?? serverErrors[fieldPath(day, 'closesAt')]}
-          rowError={serverErrors[dayPath(day)]}
+          rowError={rowServerError(day, value[day], serverErrors)}
           disabled={disabled}
           onChange={(next) => update(day, next, [dayPath(day), fieldPath(day, 'opensAt'), fieldPath(day, 'closesAt')])}
         />
       ))}
     </div>
   )
+}
+
+/**
+ * Server message for a whole row. A closed day shows no time inputs, so a server error addressed to one of its
+ * times goes on the row too instead of being lost.
+ */
+function rowServerError(day: DayOfWeek, hours: DayDraft, serverErrors: Record<string, string>): string | undefined {
+  const own = serverErrors[dayPath(day)]
+  if (!hours.closed) return own
+  return own ?? serverErrors[fieldPath(day, 'opensAt')] ?? serverErrors[fieldPath(day, 'closesAt')]
 }
 
 type DayRowProps = {
@@ -57,9 +67,15 @@ type DayRowProps = {
 function DayRow({ day, hours, opensError, closesError, rowError, disabled, onChange }: DayRowProps) {
   const id = useId()
   const nameId = `${id}-name`
+  const rowErrorId = `${id}-row-error`
 
   return (
-    <div role="group" aria-labelledby={nameId} className="flex flex-wrap items-start gap-x-6 gap-y-2 px-4 py-3">
+    <div
+      role="group"
+      aria-labelledby={nameId}
+      aria-describedby={rowError ? rowErrorId : undefined}
+      className="flex flex-wrap items-start gap-x-6 gap-y-2 px-4 py-3"
+    >
       <span id={nameId} className="w-28 pt-1.5 text-sm font-medium text-slate-800">
         {DAY_NAME[day]}
       </span>
@@ -93,7 +109,7 @@ function DayRow({ day, hours, opensError, closesError, rowError, disabled, onCha
         </>
       )}
       {rowError && (
-        <p role="alert" className="w-full text-xs text-red-700">
+        <p id={rowErrorId} role="alert" className="w-full text-xs text-red-700">
           {rowError}
         </p>
       )}
