@@ -14,19 +14,20 @@ export async function resolveShifts(
   ids: readonly string[],
   limit = MAX_PARALLEL_LOOKUPS,
 ): Promise<{ id: string; shift: Shift | null }[]> {
-  const results: { id: string; shift: Shift | null }[] = ids.map((id) => ({ id, shift: null }))
+  const distinct = [...new Set(ids)]
+  const results: { id: string; shift: Shift | null }[] = distinct.map((id) => ({ id, shift: null }))
   let next = 0
   const worker = async () => {
-    while (next < ids.length) {
+    while (next < distinct.length) {
       const index = next++
       try {
-        results[index].shift = shiftFromWire(await api.get('/shifts/{id}', { params: { path: { id: ids[index] } } }))
+        results[index].shift = shiftFromWire(await api.get('/shifts/{id}', { params: { path: { id: distinct[index] } } }))
       } catch {
         // Left as null: the dialog says the details are unavailable.
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(limit, ids.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(limit, distinct.length) }, worker))
   return results
 }
 

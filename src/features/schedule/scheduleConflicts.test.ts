@@ -13,9 +13,15 @@ describe('conflictShiftIds', () => {
     expect(conflictShiftIds(conflict({ shiftIds: ['a', 'b'] }))).toEqual(['a', 'b'])
   })
 
-  it('tolerates a missing or malformed list', () => {
-    expect(conflictShiftIds(conflict({}))).toEqual([])
-    expect(conflictShiftIds(conflict({ shiftIds: ['a', 3, null] }))).toEqual(['a'])
+  it('keeps only string ids and drops duplicates', () => {
+    expect(conflictShiftIds(conflict({ shiftIds: ['a', 3, null, 'b', 'a'] }))).toEqual(['a', 'b'])
+  })
+
+  it('is null for a missing, malformed or empty list', () => {
+    expect(conflictShiftIds(conflict({}))).toBeNull()
+    expect(conflictShiftIds(conflict({ shiftIds: 'a' }))).toBeNull()
+    expect(conflictShiftIds(conflict({ shiftIds: [] }))).toBeNull()
+    expect(conflictShiftIds(conflict({ shiftIds: [1, null] }))).toBeNull()
   })
 
   it('is null for any other error', () => {

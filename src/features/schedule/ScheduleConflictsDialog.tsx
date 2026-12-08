@@ -1,6 +1,5 @@
 import { useId, useMemo } from 'react'
 import { Link } from 'react-router'
-import { errorMessage } from '../../api/errorMessages'
 import { formatWeekLabel, type IsoWeek } from '../../domain/isoWeek'
 import { formatTime } from '../../domain/time'
 import { DAY_NAME } from '../../domain/types'
@@ -22,6 +21,8 @@ type Props = {
   week?: IsoWeek
   /** The loaded plan of `week`: its assignments give the employee name of each shift (`GET /shifts/{id}` has only the assignment id). */
   plan?: Pick<WeekPlan, 'assignments'>
+  /** `revert` when the conflict comes from deleting the week override (there are no hours to change then). */
+  cause?: 'hours' | 'revert'
   onClose: () => void
   /** Called when the user follows the link to the planner week (the dialogs above should close). */
   onNavigate?: () => void
@@ -38,7 +39,7 @@ function describe(entry: ConflictEntry): string {
  * Lists the shifts that stopped an opening-hours change (409 SCHEDULE_CONFLICTS_WITH_SHIFTS). The change was not
  * saved: the editor underneath keeps the user's values so they can adjust them or go and fix the shifts first.
  */
-export function ScheduleConflictsDialog({ storeId, shiftIds, week, plan, onClose, onNavigate }: Props) {
+export function ScheduleConflictsDialog({ storeId, shiftIds, week, plan, cause = 'hours', onClose, onNavigate }: Props) {
   const descriptionId = useId()
   const shifts = useConflictShifts(shiftIds)
 
@@ -61,11 +62,11 @@ export function ScheduleConflictsDialog({ storeId, shiftIds, week, plan, onClose
     <Modal title="Shifts outside the new opening hours" describedBy={descriptionId} onClose={onClose}>
       <div className="space-y-4">
         <p id={descriptionId} className="text-sm text-slate-700">
-          The hours were not saved: {count === 1 ? 'this shift' : `these ${count} shifts`} would fall outside them. Change
-          the hours, or move or delete the shifts in the planner first.
+          {cause === 'revert'
+            ? `The week was not reverted: with the default hours ${count === 1 ? 'this shift' : `these ${count} shifts`} would fall outside the opening hours. Move or delete ${count === 1 ? 'it' : 'them'} in the planner first.`
+            : `The hours were not saved: ${count === 1 ? 'this shift' : `these ${count} shifts`} would fall outside them. Change the hours, or move or delete the shifts in the planner first.`}
         </p>
         {shifts.isPending && <LoadingState label="Loading the affected shifts…" />}
-        {shifts.isError && <p role="alert" className="text-sm text-red-700">{errorMessage(shifts.error)}</p>}
         {groups.map((group) => (
           <section key={group.week ? `${group.week.year}-${group.week.week}` : 'unknown'} className="space-y-1">
             {group.week && (

@@ -106,7 +106,7 @@ describe('week opening-hours overrides in the planner', () => {
       const { user, db } = setup(
         () => {},
         [
-          http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => conflict(['sh3', 'sh2', 'sh1'])),
+          http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => conflict(['sh3', 'sh2', 'sh1', 'sh3'])),
           shiftLookups({
             sh1: makeShift({ id: 'sh1', assignmentId: ANA, dayOfWeek: 1, startTime: '09:00', endTime: '13:00' }),
             sh2: makeShift({ id: 'sh2', assignmentId: ANA, dayOfWeek: 1, startTime: '15:00', endTime: '19:00' }),
@@ -162,6 +162,18 @@ describe('week opening-hours overrides in the planner', () => {
       ])
     })
 
+    it('shows the generic message, not an empty list, when the 409 names no shift', async () => {
+      const { user } = setup(
+        () => {},
+        [http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => conflict([]))],
+      )
+      await user.click(await customize())
+      const editor = await dialog()
+      await user.click(within(editor).getByRole('button', { name: 'Save hours' }))
+      expect(await within(editor).findByText('The new opening hours conflict with shifts already planned that week.')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Shifts outside the new opening hours' })).not.toBeInTheDocument()
+    })
+
     it('shows the WEEK_CLOSED message instead of the list when the week got closed', async () => {
       const { user } = setup(
         () => {},
@@ -186,6 +198,7 @@ describe('week opening-hours overrides in the planner', () => {
 
       const conflicts = await conflictsDialog()
       expect(await within(conflicts).findByText('Ben Ortiz, Tuesday 10:00–14:00')).toBeInTheDocument()
+      expect(conflicts).toHaveAccessibleDescription(/not reverted: with the default hours this shift/)
       await user.click(within(conflicts).getByRole('button', { name: 'Understood' }))
       expect(screen.getByText('Custom hours (this week)')).toBeInTheDocument()
     })

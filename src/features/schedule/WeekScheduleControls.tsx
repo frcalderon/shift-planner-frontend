@@ -68,6 +68,7 @@ export function WeekScheduleControls({ plan }: { plan: WeekPlan }) {
           shiftIds={conflicts}
           week={plan.week}
           plan={plan}
+          cause="revert"
           onClose={() => setConflicts(null)}
           onNavigate={() => setConflicts(null)}
         />

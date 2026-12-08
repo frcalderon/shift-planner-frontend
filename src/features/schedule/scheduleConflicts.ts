@@ -3,13 +3,16 @@ import { compareIsoWeeks, isoWeeksEqual, type IsoWeek } from '../../domain/isoWe
 import type { Shift } from '../../domain/types'
 
 /**
- * The shift ids of a 409 SCHEDULE_CONFLICTS_WITH_SHIFTS (the hours change was rejected because those shifts would
- * fall outside them), or `null` when the error is anything else.
+ * The distinct shift ids of a 409 SCHEDULE_CONFLICTS_WITH_SHIFTS (the hours change was rejected because those shifts
+ * would fall outside them), or `null` when the error is anything else or names no shift (the caller then shows the
+ * generic message).
  */
 export function conflictShiftIds(error: unknown): string[] | null {
   if (!hasCode(error, 'SCHEDULE_CONFLICTS_WITH_SHIFTS')) return null
   const ids = error.extras.shiftIds
-  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  if (!Array.isArray(ids)) return null
+  const distinct = [...new Set(ids.filter((id): id is string => typeof id === 'string'))]
+  return distinct.length > 0 ? distinct : null
 }
 
 /** First 8 characters of an id, enough to tell shifts apart in a list. */
