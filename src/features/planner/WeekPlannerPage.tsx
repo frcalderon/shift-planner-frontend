@@ -1,0 +1,134 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link, Navigate } from 'react-router'
+import { errorMessage } from '../../api/errorMessages'
+import { hasStatus, isApiError } from '../../api/errors'
+import { clearLastStoreId, readLastStoreId, saveLastStoreId } from '../../app/lastStore'
+import { WeekGrid } from '../../components/WeekGrid'
+import { employeeColor } from '../../domain/employeeColor'
+import { currentIsoWeek, isoWeeksEqual, type IsoWeek } from '../../domain/isoWeek'
+import { isClosedAllWeek, type WeekPlan } from '../../domain/weekPlan'
+import { Button } from '../../ui/Button'
+import { EmptyState } from '../../ui/EmptyState'
+import { ErrorState } from '../../ui/ErrorState'
+import { LoadingState } from '../../ui/LoadingState'
+import { AssignmentList } from './AssignmentList'
+import { useWeekParams, weekPath } from './useWeekParams'
+import { useWeekPlan } from './useWeekPlan'
+import { WeekHeader } from './WeekHeader'
+
+/** Route `/stores/:storeId/weeks/:year/:week`. The URL is the source of truth; an invalid week goes to the current one. */
+export function WeekPlannerPage() {
+  const { storeId, week } = useWeekParams()
+  if (!week) return <Navigate to={weekPath(storeId, currentIsoWeek())} replace />
+  return <WeekPlanner storeId={storeId} week={week} />
+}
+
+function WeekPlanner({ storeId, week }: { storeId: string; week: IsoWeek }) {
+  const plan = useWeekPlan(storeId, week)
+  const error = plan.error
+
+  // Remember the store once it is known to exist; forget it when it does not (it was probably deleted).
+  const loaded = plan.isSuccess
+  const notFound = isStoreNotFound(error)
+  useEffect(() => {
+    if (loaded) saveLastStoreId(storeId)
+    else if (notFound && readLastStoreId() === storeId) clearLastStoreId()
+  }, [loaded, notFound, storeId])
+
+  if (notFound) {
+    return (
+      <EmptyState
+        title="Store not found"
+        description="It may have been deleted, or the link is wrong."
+        action={
+          <Link to="/stores" className="text-sm font-medium text-blue-600 underline">
+            Back to stores
+          </Link>
+        }
+      />
+    )
+  }
+
+  // The server refused the week (defensive: the URL is validated before the request). Not when it is already the
+  // current week: redirecting to itself would loop, so that falls through to the generic error.
+  const current = currentIsoWeek()
+  if (isApiError(error) && isInvalidWeek(error) && !isoWeeksEqual(week, current)) {
+    return <Navigate to={weekPath(storeId, current)} replace />
+  }
+
+  return (
+    <div className="space-y-4">
+      <WeekHeader storeId={storeId} week={week} />
+      {plan.isPending ? (
+        <LoadingState label="Loading week…" />
+      ) : plan.isError ? (
+        <ErrorState message={errorMessage(error)} onRetry={() => void plan.refetch()} />
+      ) : (
+        <WeekContent plan={plan.data} />
+      )}
+    </div>
+  )
+}
+
+/** 404, or a 400 that is not about the week (the store id is not even a valid UUID): the store does not exist. */
+function isStoreNotFound(error: unknown): boolean {
+  return hasStatus(error, 404) || (isApiError(error) && error.status === 400 && !isInvalidWeek(error))
+}
+
+function isInvalidWeek(error: { code?: string; errors?: { code: string }[] }): boolean {
+  return error.code === 'InvalidIsoWeek' || (error.errors?.some((e) => e.code === 'InvalidIsoWeek') ?? false)
+}
+
+/** Read-only for now: assigning employees (#15) and editing shifts (#16) plug into `onAssignClick` and the grid intents. */
+export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignClick?: () => void }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  // Without a valid selection (none yet, or the assignment is gone) fall back to the first assignment.
+  const activeId = plan.assignments.some((a) => a.id === selectedId) ? selectedId : (plan.assignments[0]?.id ?? null)
+
+  const lanes = useMemo(
+    () =>
+      plan.assignments.map((a) => ({ assignmentId: a.id, name: a.employeeName, color: employeeColor(a.employeeId) })),
+    [plan.assignments],
+  )
+
+  const hasAssignments = plan.assignments.length > 0
+
+  return (
+    <div className="space-y-4">
+      {plan.closed && (
+        <p role="status" className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Week closed. It can no longer be edited.
+        </p>
+      )}
+
+      {hasAssignments && (
+        <AssignmentList assignments={plan.assignments} activeAssignmentId={activeId} onSelect={setSelectedId} />
+      )}
+
+      {isClosedAllWeek(plan.schedule) ? (
+        <EmptyState
+          title="The store is closed all week"
+          description="No opening hours are configured, so there is nothing to plan. Set the default opening hours to start."
+          action={
+            <Link to={`/stores/${encodeURIComponent(plan.storeId)}/hours`} className="text-sm font-medium text-blue-600 underline">
+              Set opening hours
+            </Link>
+          }
+        />
+      ) : !hasAssignments ? (
+        <EmptyState
+          title="No employees assigned to this week"
+          description="Assign employees to start planning their shifts."
+          action={
+            <Button disabled={!onAssignClick} onClick={onAssignClick}>
+              Assign employees
+            </Button>
+          }
+        />
+      ) : (
+        <WeekGrid schedule={plan.schedule} shifts={plan.shifts} lanes={lanes} activeAssignmentId={activeId} readOnly />
+      )}
+    </div>
+  )
+}
