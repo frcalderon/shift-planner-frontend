@@ -18,8 +18,8 @@ test.describe('API test-data helpers', () => {
     const employee = await api.createEmployee()
     const assignment = await api.createAssignment(store.id, employee.id, 2030, 10)
 
-    expect(store.name).toMatch(/^e2e-\d+-store-\d+$/)
-    expect(employee.name).toMatch(/^e2e-\d+-employee-\d+$/)
+    expect(store.name).toMatch(/^e2e-\d+-\d+-store-\d+$/)
+    expect(employee.name).toMatch(/^e2e-\d+-\d+-employee-\d+$/)
     expect(assignment).toMatchObject({ storeId: store.id, employeeId: employee.id })
   })
 })

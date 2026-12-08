@@ -23,6 +23,7 @@ import { WeekStatsSummary } from './stats/WeekStatsSummary'
 import { useWeekParams, weekPath } from './useWeekParams'
 import { EditableWeekGrid } from './shifts/EditableWeekGrid'
 import { useWeekPlan } from './useWeekPlan'
+import { WeekActions } from './WeekActions'
 import { WeekHeader } from './WeekHeader'
 
 /** Route `/stores/:storeId/weeks/:year/:week`. The URL is the source of truth; an invalid week goes to the current one. */
@@ -71,6 +72,7 @@ function WeekPlanner({ storeId, week }: { storeId: string; week: IsoWeek }) {
         storeId={storeId}
         week={week}
         extras={plan.isSuccess ? <WeekScheduleControls plan={plan.data} /> : undefined}
+        actions={plan.isSuccess ? <WeekActions plan={plan.data} /> : undefined}
       />
       {plan.isPending ? (
         <LoadingState label="Loading week…" />
