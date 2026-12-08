@@ -29,26 +29,11 @@ export type DayHours =
 
 export type WeeklyHours = Record<DayOfWeek, DayHours>
 
-export type Worker = {
-  id: string
-  name: string
-  color: string // will be used in the coverage view (post-MVP)
-  contractHours?: number // 40, 30, 20… to compare against assigned hours
-}
-
 export type TimeRange = { start: Minutes; end: Minutes } // half-open [start, end)
 
 export type Shift = TimeRange & {
   id: string
-  assignmentId: string // in the local prototype a Worker.id stands in for the assignment id
+  assignmentId: string
   day: DayOfWeek
-  version: number // from the API; 0 for local prototype shifts
-}
-
-export type AppState = {
-  version: 2 // for future localStorage migrations (local prototype only)
-  granularityMin: 15
-  store: WeeklyHours
-  workers: Worker[]
-  shifts: Shift[] // flat list; several shifts per day and worker
+  version: number // from the API
 }

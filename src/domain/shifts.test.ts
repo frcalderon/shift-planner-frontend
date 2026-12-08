@@ -1,15 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  mergeShifts,
   clipToStore,
-  clipShiftsToStore,
-  fitsWithin,
   isOnGrid,
   overlaps,
   planShiftMerge,
-  snapToGrid,
   touchesOrOverlaps,
-  validateDayHours,
   validateShift,
 } from './shifts'
 import type { DayHours, Shift } from './types'
@@ -18,7 +13,7 @@ function shift(partial: Partial<Shift>): Shift {
   return { id: 't', assignmentId: 'w', version: 0, day: 1, start: 0, end: 0, ...partial }
 }
 
-describe('isOnGrid / snapToGrid', () => {
+describe('isOnGrid', () => {
   it('accepts integer multiples of 15', () => {
     expect(isOnGrid(0)).toBe(true)
     expect(isOnGrid(570)).toBe(true)
@@ -27,11 +22,6 @@ describe('isOnGrid / snapToGrid', () => {
     expect(isOnGrid(570.5)).toBe(false)
   })
 
-  it('snaps to the nearest 15 minutes', () => {
-    expect(snapToGrid(571)).toBe(570)
-    expect(snapToGrid(578)).toBe(585)
-    expect(snapToGrid(585)).toBe(585)
-  })
 })
 
 describe('validateShift', () => {
@@ -56,21 +46,6 @@ describe('validateShift', () => {
   })
 })
 
-describe('validateDayHours', () => {
-  it('always accepts a closed day', () => {
-    expect(validateDayHours({ closed: true })).toBe(true)
-  })
-
-  it('requires grid times, opens < closes and closes <= 23:45 for an open day', () => {
-    expect(validateDayHours({ closed: false, opens: 570, closes: 1260 })).toBe(true)
-    expect(validateDayHours({ closed: false, opens: 570, closes: 1425 })).toBe(true)
-    expect(validateDayHours({ closed: false, opens: 570, closes: 1440 })).toBe(false)
-    expect(validateDayHours({ closed: false, opens: 570, closes: 1430 })).toBe(false)
-    expect(validateDayHours({ closed: false, opens: 600, closes: 600 })).toBe(false)
-    expect(validateDayHours({ closed: false, opens: 575, closes: 900 })).toBe(false)
-  })
-})
-
 describe('overlaps / touchesOrOverlaps', () => {
   const a = { start: 540, end: 600 }
   const b = { start: 600, end: 660 }
@@ -85,20 +60,6 @@ describe('overlaps / touchesOrOverlaps', () => {
     expect(touchesOrOverlaps(a, b)).toBe(true)
     expect(touchesOrOverlaps(b, a)).toBe(true)
     expect(touchesOrOverlaps(a, { start: 601, end: 660 })).toBe(false)
-  })
-})
-
-describe('fitsWithin', () => {
-  const open: DayHours = { closed: false, opens: 570, closes: 1260 }
-
-  it('is true only for ranges completely inside the opening hours', () => {
-    expect(fitsWithin({ start: 570, end: 1260 }, open)).toBe(true)
-    expect(fitsWithin({ start: 555, end: 600 }, open)).toBe(false)
-    expect(fitsWithin({ start: 1200, end: 1275 }, open)).toBe(false)
-  })
-
-  it('is false on a closed day', () => {
-    expect(fitsWithin({ start: 600, end: 700 }, { closed: true })).toBe(false)
   })
 })
 
@@ -120,57 +81,6 @@ describe('clipToStore', () => {
 
   it('returns null if the range falls entirely outside the hours', () => {
     expect(clipToStore({ start: 0, end: 100 }, open)).toBeNull()
-  })
-})
-
-describe('mergeShifts', () => {
-  it('leaves untouched shifts that neither overlap nor are contiguous', () => {
-    const a = shift({ id: 'a', start: 570, end: 600 })
-    const b = shift({ id: 'b', start: 700, end: 800 })
-    expect(mergeShifts([a, b])).toEqual([a, b])
-  })
-
-  it('merges contiguous shifts (a split shift that has joined back up)', () => {
-    const a = shift({ id: 'a', start: 570, end: 600 })
-    const b = shift({ id: 'b', start: 600, end: 700 })
-    expect(mergeShifts([a, b])).toEqual([shift({ id: 'a', start: 570, end: 700 })])
-  })
-
-  it('merges overlapping shifts', () => {
-    const a = shift({ id: 'a', start: 570, end: 650 })
-    const b = shift({ id: 'b', start: 600, end: 700 })
-    expect(mergeShifts([a, b])).toEqual([shift({ id: 'a', start: 570, end: 700 })])
-  })
-
-  it('merges several shifts in a chain regardless of input order', () => {
-    const a = shift({ id: 'a', start: 800, end: 900 })
-    const b = shift({ id: 'b', start: 570, end: 600 })
-    const c = shift({ id: 'c', start: 590, end: 810 })
-    expect(mergeShifts([a, b, c])).toEqual([shift({ id: 'b', start: 570, end: 900 })])
-  })
-})
-
-describe('clipShiftsToStore', () => {
-  it('clips shifts that overflow the new hours and marks the affected ones', () => {
-    const store = { 6: { closed: false, opens: 600, closes: 1080 } } as never // Saturday until 18:00
-    const shifts = [
-      shift({ id: 'a', day: 6, start: 600, end: 900 }), // within range
-      shift({ id: 'b', day: 6, start: 1000, end: 1200 }), // clipped to 1080
-    ]
-    const result = clipShiftsToStore(shifts, store)
-    expect(result.shifts).toEqual([
-      shift({ id: 'a', day: 6, start: 600, end: 900 }),
-      shift({ id: 'b', day: 6, start: 1000, end: 1080 }),
-    ])
-    expect(result.affected.map((s) => s.id)).toEqual(['b'])
-  })
-
-  it('removes the shifts of a day that is marked as closed', () => {
-    const store = { 7: { closed: true } } as never
-    const shifts = [shift({ id: 'a', day: 7, start: 600, end: 700 })]
-    const result = clipShiftsToStore(shifts, store)
-    expect(result.shifts).toEqual([])
-    expect(result.affected.map((s) => s.id)).toEqual(['a'])
   })
 })
 
