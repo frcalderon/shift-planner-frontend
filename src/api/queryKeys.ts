@@ -37,4 +37,7 @@ export const queryKeys = {
   employee: (employeeId: string) => ['employees', employeeId] as const,
   balanceMovements: (employeeId: string, filters: BalanceMovementFilters = {}) =>
     ['employees', employeeId, 'balance-movements', filters] as const,
+  managers: ['managers'] as const,
+  /** Stores assigned to one manager (the id is the Keycloak `sub`, used as-is). */
+  managerStores: (managerId: string) => ['managers', managerId, 'stores'] as const,
 }

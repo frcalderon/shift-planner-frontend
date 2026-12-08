@@ -4,6 +4,7 @@ import { Link, Outlet, useParams } from 'react-router'
 import { hasStatus } from '../api/errors'
 import { queryKeys } from '../api/queryKeys'
 import { useCan, useHasAccess, UserMenu, type Action } from '../auth'
+import { ManagersScreen } from '../features/managers/ManagersScreen'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { AppShell } from './AppShell'
@@ -114,10 +115,7 @@ export function StoreAccessGate() {
 export function ManagersPage() {
   return (
     <RequireAction action="managers.manage">
-      <section className="space-y-2">
-        <h1 className="text-xl font-semibold text-slate-800">Managers</h1>
-        <p className="text-slate-600">Manager store assignments will be available here soon.</p>
-      </section>
+      <ManagersScreen />
     </RequireAction>
   )
 }

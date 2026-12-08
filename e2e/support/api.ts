@@ -109,13 +109,22 @@ export class TestApi {
    * The manager's previous assignments are restored by `cleanup()`.
    */
   async assignStoreToManager(storeId: string): Promise<void> {
+    const { managerId, storeIds } = await this.rememberManagerAssignment()
+    await this.send('PUT', `managers/${encodeURIComponent(managerId)}/stores`, { storeIds: [...storeIds, storeId] })
+  }
+
+  /**
+   * Records the `manager` dev user's current store assignment so `cleanup()` restores it, for tests that change it
+   * through the UI. Returns the manager id and the current store ids.
+   */
+  async rememberManagerAssignment(): Promise<{ managerId: string; storeIds: string[] }> {
     const { username } = credentialsFor('manager')
     const managers = await this.get<{ id: string; username: string }[]>('managers')
     const manager = managers.find((item) => item.username === username)
     if (!manager) throw new Error(`Manager "${username}" not found`)
-    const current = await this.get<{ storeIds: string[] }>(`managers/${manager.id}/stores`)
+    const current = await this.get<{ storeIds: string[] }>(`managers/${encodeURIComponent(manager.id)}/stores`)
     this.managerAssignment ??= { managerId: manager.id, original: current.storeIds }
-    await this.send('PUT', `managers/${manager.id}/stores`, { storeIds: [...current.storeIds, storeId] })
+    return { managerId: manager.id, storeIds: current.storeIds }
   }
 
   /**
@@ -159,7 +168,7 @@ export class TestApi {
       if (this.managerAssignment) {
         const { managerId, original } = this.managerAssignment
         try {
-          await this.send('PUT', `managers/${managerId}/stores`, { storeIds: original })
+          await this.send('PUT', `managers/${encodeURIComponent(managerId)}/stores`, { storeIds: original })
         } catch (error) {
           errors.push(error instanceof Error ? error.message : String(error))
         }
