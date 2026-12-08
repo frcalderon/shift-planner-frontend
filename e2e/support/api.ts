@@ -158,7 +158,11 @@ export class TestApi {
     try {
       if (this.managerAssignment) {
         const { managerId, original } = this.managerAssignment
-        await this.send('PUT', `managers/${managerId}/stores`, { storeIds: original })
+        try {
+          await this.send('PUT', `managers/${managerId}/stores`, { storeIds: original })
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error))
+        }
       }
       await removeAll('assignments', this.assignments)
       await removeAll('employees', this.employees)

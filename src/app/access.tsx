@@ -1,8 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, Outlet, useParams } from 'react-router'
 import { hasStatus } from '../api/errors'
+import { queryKeys } from '../api/queryKeys'
 import { useCan, useHasAccess, UserMenu, type Action } from '../auth'
+import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { AppShell } from './AppShell'
 
@@ -60,25 +62,51 @@ export function RequireAction({ action, children }: { action: Action; children: 
 export const STORE_FORBIDDEN_TITLE = "You don't have access to this store"
 export const STORE_FORBIDDEN_DESCRIPTION = 'It is not assigned to you. Ask an administrator, or pick another store.'
 
+/** 403 page of a store. "Try again" forgets what is cached for the store (its access may have changed) and refetches. */
 export function StoreForbidden() {
-  return <ForbiddenPage title={STORE_FORBIDDEN_TITLE} description={STORE_FORBIDDEN_DESCRIPTION} />
+  const { storeId = '' } = useParams()
+  const queryClient = useQueryClient()
+  const retry = () => {
+    void queryClient.resetQueries({ queryKey: queryKeys.store(storeId) })
+    void queryClient.resetQueries({ queryKey: queryKeys.weekOverviews(storeId) })
+  }
+  return (
+    <EmptyState
+      title={STORE_FORBIDDEN_TITLE}
+      description={STORE_FORBIDDEN_DESCRIPTION}
+      action={
+        <div className="flex items-center gap-4">
+          <Button variant="secondary" onClick={retry}>
+            Try again
+          </Button>
+          <Link to="/stores" className="text-sm font-medium text-blue-600 underline">
+            Back to stores
+          </Link>
+        </div>
+      }
+    />
+  )
 }
 
 /**
- * Layout route of the store-scoped screens (detail, hours): when any query of that store failed with 403
- * (a manager opening a store that is not assigned to them) it shows the access page instead of the screen.
- * It only watches the query cache, so it makes no request of its own.
+ * Layout route of the store-scoped screens (detail, hours): when the store query (the one that defines access)
+ * failed with 403, a manager opening a store that is not assigned to them gets the access page instead of the
+ * screen. Sub-queries (hours, schedule) do not trip it. It only watches the query cache, so it makes no request.
  */
 export function StoreAccessGate() {
   const { storeId = '' } = useParams()
   const queryClient = useQueryClient()
   const forbidden = useSyncExternalStore(
     (notify) => queryClient.getQueryCache().subscribe(notify),
-    () =>
-      queryClient
-        .getQueryCache()
-        .findAll({ queryKey: ['stores', storeId] })
-        .some((query) => hasStatus(query.state.error, 403)),
+    () => hasStatus(queryClient.getQueryCache().find({ queryKey: queryKeys.store(storeId), exact: true })?.state.error, 403),
+  )
+  // Leaving a store drops its cached 403, so coming back (after an administrator assigned it) asks again.
+  useEffect(
+    () => () => {
+      const query = queryClient.getQueryCache().find({ queryKey: queryKeys.store(storeId), exact: true })
+      if (hasStatus(query?.state.error, 403)) queryClient.removeQueries({ queryKey: queryKeys.store(storeId), exact: true })
+    },
+    [queryClient, storeId],
   )
   return forbidden ? <StoreForbidden /> : <Outlet />
 }

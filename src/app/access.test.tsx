@@ -1,14 +1,16 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { FORBIDDEN_MESSAGE } from '../api/errorMessages'
 import type { Employee, Store } from '../api/types'
 import { config } from '../config'
 import { currentIsoWeek } from '../domain/isoWeek'
-import { renderRoute, withAuth } from '../test/render'
+import { renderRoute, renderWithProviders, withAuth } from '../test/render'
 import { server } from '../test/server'
 import { QueryProvider } from './QueryProvider'
+import { routes } from './routes'
 
 // The shared `api` asks Keycloak for a token: answer with a fake one.
 vi.mock('../auth/keycloak', async (importOriginal) => ({
@@ -202,6 +204,53 @@ describe('403 on store-scoped screens', () => {
     expect(await screen.findByRole('heading', { name: denied })).toBeInTheDocument()
     const selector = await screen.findByRole('combobox', { name: 'Store' })
     await user.selectOptions(selector, 'Uptown')
+    expect(await screen.findByRole('heading', { name: 'Store not found' })).toBeInTheDocument()
+  })
+})
+
+describe('store 403 gate', () => {
+  const denied = "You don't have access to this store"
+
+  it('"Try again" shows the store once it has been assigned', async () => {
+    let assigned = false
+    server.use(http.get(url('/stores/s1'), () => (assigned ? HttpResponse.json(store) : forbidden())))
+    const user = userEvent.setup()
+    renderRoute('/stores/s1', asManager)
+    expect(await screen.findByRole('heading', { name: denied })).toBeInTheDocument()
+    assigned = true
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Downtown' })).toBeInTheDocument()
+  })
+
+  it('does not show a stale 403 after switching to another store', async () => {
+    server.use(
+      http.get(url('/stores/s1'), forbidden),
+      http.get(url('/stores/s2'), () => HttpResponse.json({ ...store, id: 's2', name: 'Uptown' })),
+    )
+    const router = createMemoryRouter(routes, { initialEntries: ['/stores/s1'] })
+    renderWithProviders(<RouterProvider router={router} />, asManager)
+    expect(await screen.findByRole('heading', { name: denied })).toBeInTheDocument()
+    await act(() => router.navigate('/stores/s2'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Uptown' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: denied })).not.toBeInTheDocument()
+  })
+
+  it('is not tripped by a 403 on a sub-query only', async () => {
+    server.use(
+      http.get(url('/stores/s1'), () => HttpResponse.json(store)),
+      http.get(url('/stores/s1/default-hours'), forbidden),
+    )
+    renderRoute('/stores/s1/hours', asManager)
+    await waitFor(() => expect(screen.queryByText('Loading…')).not.toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: denied })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['/stores/new', 400],
+    ['/stores/garbage', 404],
+  ])('shows the not-found state for %s as a MANAGER', async (path, status) => {
+    server.use(http.get(url('/stores/:id'), () => problem({ title: 'Error', status }, status)))
+    renderRoute(path, asManager)
     expect(await screen.findByRole('heading', { name: 'Store not found' })).toBeInTheDocument()
   })
 })
