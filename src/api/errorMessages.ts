@@ -49,6 +49,8 @@ const BUSINESS_MESSAGES: Record<string, (extras: Extras) => string> = {
   WEEK_CLOSED: () => 'This week is closed and can no longer be changed.',
   WEEK_ALREADY_CLOSED: () => 'This week has already been closed.',
   WEEK_NOT_ENDED: () => 'The week has not ended yet and cannot be closed.',
+  WEEK_ALREADY_ENDED: () => 'This week has already ended and can no longer be published.',
+  WEEK_WITHOUT_ASSIGNMENTS: () => 'There are no assignments in this week, so there is nothing to publish.',
   SCHEDULE_CONFLICTS_WITH_SHIFTS: () => 'The new opening hours conflict with shifts already planned that week.',
 }
 
@@ -65,7 +67,7 @@ export function businessErrorMessage(code: string, extras: Extras = {}): string 
 export const STALE_VERSION_MESSAGE = 'Someone else changed this while you were editing. The latest data has been reloaded.'
 export const CONNECTION_MESSAGE = 'Cannot reach the server. Check your connection and try again.'
 export const GENERIC_MESSAGE = 'Something went wrong. Please try again.'
-export const FORBIDDEN_MESSAGE = 'You are not allowed to do that.'
+export const FORBIDDEN_MESSAGE = "You don't have permission to do this."
 export const BUG_MESSAGE = 'This is a bug in the application (a version was missing from the request). Please report it.'
 
 /** A single user-facing message for any error thrown by the API layer or the auth layer. */

@@ -19,7 +19,7 @@ const FIELD_CODES = [
 const BUSINESS_CODES = [
   'STORE_HAS_ASSIGNMENTS', 'STORE_HAS_BALANCE_MOVEMENTS', 'EMPLOYEE_EMAIL_TAKEN', 'EMPLOYEE_HAS_ASSIGNMENTS',
   'EMPLOYEE_HAS_BALANCE_MOVEMENTS', 'EMPLOYEE_ALREADY_ASSIGNED', 'STORE_CLOSED', 'SHIFT_OUTSIDE_STORE_HOURS',
-  'SHIFT_OVERLAP', 'WEEK_CLOSED', 'WEEK_ALREADY_CLOSED', 'WEEK_NOT_ENDED', 'SCHEDULE_CONFLICTS_WITH_SHIFTS',
+  'SHIFT_OVERLAP', 'WEEK_CLOSED', 'WEEK_ALREADY_CLOSED', 'WEEK_NOT_ENDED', 'WEEK_ALREADY_ENDED', 'WEEK_WITHOUT_ASSIGNMENTS', 'SCHEDULE_CONFLICTS_WITH_SHIFTS',
 ]
 
 describe('fieldErrorMessage', () => {
@@ -67,6 +67,7 @@ describe('errorMessage', () => {
 
   it('maps generic statuses', () => {
     expect(errorMessage(api(403))).toBe(FORBIDDEN_MESSAGE)
+    expect(FORBIDDEN_MESSAGE).toBe("You don't have permission to do this.")
     expect(errorMessage(api(412))).toBe(STALE_VERSION_MESSAGE)
     expect(errorMessage(api(428))).toBe(BUG_MESSAGE)
     expect(errorMessage(api(500))).toBe(GENERIC_MESSAGE)

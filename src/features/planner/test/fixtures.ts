@@ -65,6 +65,7 @@ export function makeAssignment(
     daysWorked,
     daysOff: 7 - daysWorked,
     version: 0,
+    changedSincePublication: false,
     shifts,
     ...overrides,
   }
@@ -126,6 +127,11 @@ export function makeOverview(
     closed: false,
     closedAt: null,
     closedBy: null,
+    published: false,
+    publishedAt: null,
+    publishedBy: null,
+    changedSincePublication: false,
+    removedEmployees: [],
     ...rest,
   }
 }

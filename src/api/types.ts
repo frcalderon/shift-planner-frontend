@@ -32,6 +32,12 @@ export type WeekOverview = Schemas['WeekOverviewResponse']
 export type WeekAssignmentOverview = Schemas['WeekAssignmentOverview']
 export type WeekTotals = Schemas['WeekTotals']
 export type WeekClosure = Schemas['WeekClosureResponse']
+export type WeekPublication = Schemas['WeekPublicationResponse']
+export type RemovedEmployee = Schemas['RemovedEmployee']
+
+export type Manager = Schemas['ManagerResponse']
+export type ManagerStoresRequest = Schemas['ManagerStoresRequest']
+export type ManagerStores = Schemas['ManagerStoresResponse']
 
 export type BalanceMovement = Schemas['BalanceMovementResponse']
 export type BalanceMovementPage = Schemas['BalanceMovementPage']
@@ -44,4 +50,6 @@ export type PageMetadata = Schemas['PageMetadata']
 export type ProblemDetail = Schemas['ProblemDetail']
 export type ValidationProblemDetail = Schemas['ValidationProblemDetail']
 export type BusinessProblemDetail = Schemas['BusinessProblemDetail']
+/** 403 body: a plain problem with no `code`. */
+export type ForbiddenProblem = ProblemDetail
 export type FieldError = Schemas['FieldError']

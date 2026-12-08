@@ -40,6 +40,26 @@ describe('weekPlanFromWire', () => {
     expect(plan.closedBy).toBe('admin')
   })
 
+  it('carries the publication data', () => {
+    const plan = weekPlanFromWire(
+      makeOverview({
+        published: true,
+        publishedAt: '2026-12-01T10:00:00Z',
+        publishedBy: 'manager',
+        changedSincePublication: true,
+        removedEmployees: [{ employeeId: 'e9', employeeName: 'Marta Gil' }],
+      }),
+    )
+    expect(plan.published).toBe(true)
+    expect(plan.publishedAt).toBe('2026-12-01T10:00:00Z')
+    expect(plan.publishedBy).toBe('manager')
+    expect(plan.changedSincePublication).toBe(true)
+    expect(plan.removedEmployees).toEqual([{ employeeId: 'e9', employeeName: 'Marta Gil' }])
+    expect(plan.assignments[0].changedSincePublication).toBe(false)
+    const unpublished = weekPlanFromWire(makeOverview())
+    expect(unpublished).toMatchObject({ published: false, publishedAt: null, publishedBy: null, removedEmployees: [] })
+  })
+
   it('throws ContractError on a malformed time', () => {
     const bad = makeOverview({
       assignments: [

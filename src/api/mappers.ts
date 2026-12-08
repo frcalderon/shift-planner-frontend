@@ -174,6 +174,7 @@ export function weekPlanFromWire(overview: ApiWeekOverview): WeekPlan {
       employeeName: assignment.employeeName,
       contractedHours: hoursFromWire(assignment.contractedHours),
       version: assignment.version,
+      changedSincePublication: assignment.changedSincePublication,
       server: {
         planned: hoursFromWire(assignment.plannedHours),
         contracted: hoursFromWire(assignment.contractedHours),
@@ -192,5 +193,10 @@ export function weekPlanFromWire(overview: ApiWeekOverview): WeekPlan {
     closed: overview.closed,
     closedAt: overview.closedAt,
     closedBy: overview.closedBy,
+    published: overview.published,
+    publishedAt: overview.publishedAt ?? null,
+    publishedBy: overview.publishedBy ?? null,
+    changedSincePublication: overview.changedSincePublication,
+    removedEmployees: overview.removedEmployees.map(({ employeeId, employeeName }) => ({ employeeId, employeeName })),
   }
 }
