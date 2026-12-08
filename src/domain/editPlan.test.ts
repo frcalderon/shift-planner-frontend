@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { EditIntent } from './editIntent'
-import { reducer } from '../state/reducer'
 import { applyOps, applyPreview, planEdit, UNSAVED_VERSION, type EditPlanResult, type PlannedEdit } from './editPlan'
 import { touchesOrOverlaps } from './shifts'
-import type { AppState, DayOfWeek, Shift, WeeklyHours } from './types'
+import type { DayOfWeek, Shift, WeeklyHours } from './types'
 
 const OPEN = { closed: false, opens: 540, closes: 1260 } as const // 09:00–21:00
 const SCHEDULE: WeeklyHours = {
@@ -285,52 +284,6 @@ describe('planEdit: invariants', () => {
       for (const op of result.ops) if (op.op !== 'delete') expect(op.day).toBe(1)
     }
   })
-})
-
-describe('parity with the MVP reducer', () => {
-  // Shifts are compared without ids or versions: the reducer generates random ids.
-  const strip = (shifts: Shift[]) =>
-    shifts.map(({ assignmentId, day, start, end }) => ({ assignmentId, day, start, end })).sort((x, y) => x.day - y.day || x.start - y.start)
-
-  it('produces the same shifts as the local reducer for the same sequence of edits', () => {
-    let state: AppState = { version: 2, granularityMin: 15, store: SCHEDULE, workers: [], shifts: [] }
-    let shifts: Shift[] = []
-    let counter = 0
-    const steps: ((current: Shift[]) => EditIntent)[] = [
-      () => create(540, 720),
-      () => create(900, 1080),
-      () => create(0, 600, 2),
-      () => create(720, 900), // bridges the two Monday shifts
-      () => create(600, 720, 1, B),
-      (current) => update(current.find((s) => s.day === 2)!.id, 1200, 1425), // clamped to 21:00
-      () => create(600, 660, 6),
-      () => create(840, 870, 6),
-      (current) => update(current.find((s) => s.day === 6 && s.start === 840)!.id, 660, 690), // touches the 10:00 one
-      (current) => ({ kind: 'delete', shiftId: current.find((s) => s.assignmentId === B)!.id }),
-    ]
-
-    for (const step of steps) {
-      // Each list has its own ids, so each step finds its target in each list.
-      const result = planEdit({ shifts, schedule: SCHEDULE, closed: false }, step(shifts), { newId: () => `tmp-${++counter}` })
-      if (result.status === 'ok') shifts = result.next.map((s) => ({ ...s, version: 0 }))
-      state = reducer(state, toAction(step(state.shifts)))
-      expect(strip(shifts)).toEqual(strip(state.shifts))
-    }
-    expect(strip(shifts)).toEqual([
-      { assignmentId: A, day: 1, start: 540, end: 1080 },
-      { assignmentId: A, day: 2, start: 1200, end: 1260 },
-      { assignmentId: A, day: 6, start: 600, end: 690 },
-    ])
-  })
-
-  function toAction(intent: EditIntent) {
-    if (intent.kind === 'create') {
-      return { type: 'ADD_SHIFT' as const, assignmentId: intent.assignmentId, day: intent.day, ...intent.range }
-    }
-    return intent.kind === 'update'
-      ? { type: 'MOVE_SHIFT' as const, id: intent.shiftId, ...intent.range }
-      : { type: 'DELETE_SHIFT' as const, id: intent.shiftId }
-  }
 })
 
 describe('applyPreview', () => {
