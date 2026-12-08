@@ -19,6 +19,14 @@ export function ManagersScreen() {
   return (
     <section className="space-y-4">
       <h1 className="text-xl font-semibold text-slate-800">Managers</h1>
+      {stores.isError && (
+        <p role="status" className="text-sm text-amber-800">
+          Couldn't load store names.{' '}
+          <button type="button" className="underline" onClick={() => void stores.refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
 
       {managers.isPending ? (
         <LoadingState label="Loading managers…" />

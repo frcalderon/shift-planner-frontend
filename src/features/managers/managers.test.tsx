@@ -88,6 +88,25 @@ describe('managers screen', () => {
   })
 })
 
+describe('store names failure', () => {
+  it('shows a notice with Retry when the stores cannot be loaded, then the names', async () => {
+    mockApi()
+    let calls = 0
+    server.use(
+      http.get(url('/stores'), () => {
+        calls += 1
+        return calls === 1 ? problem({ title: 'Internal Server Error', status: 500 }, 500) : storePage()
+      }),
+    )
+    const user = userEvent.setup()
+    renderRoute('/managers')
+    expect(await screen.findByText(/Couldn't load store names/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('1 store: Downtown')).toBeInTheDocument()
+    expect(screen.queryByText(/Couldn't load store names/)).not.toBeInTheDocument()
+  })
+})
+
 describe('edit stores dialog', () => {
   const open = async (name = 'Marta Gómez') => {
     const user = userEvent.setup()
@@ -197,5 +216,24 @@ describe('edit stores dialog', () => {
     expect(await within(dialog).findByText('Stores not found: [s9]')).toBeInTheDocument()
     await waitFor(() => expect(storeLists).toBeGreaterThan(before))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('detects changes against the refetched assignment after a 404', async () => {
+    mockApi()
+    let current = ['s1']
+    server.use(
+      http.get(url('/managers/:id/stores'), ({ params }) =>
+        HttpResponse.json({ managerId: decodeURIComponent(String(params.id)), storeIds: current }),
+      ),
+      http.put(url('/managers/:id/stores'), () => {
+        current = ['s1', 's2'] // someone else assigned the same store meanwhile
+        return problem({ title: 'Not Found', status: 404, detail: 'Stores not found: [s9]' }, 404)
+      }),
+    )
+    const { user, dialog } = await open()
+    await user.click(within(dialog).getByRole('checkbox', { name: /Uptown/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Stores not found: [s9]')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled())
   })
 })

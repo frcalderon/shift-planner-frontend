@@ -1,6 +1,10 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { TestApi, type StoreData } from './support/api'
 import { credentialsFor, storageStatePath } from './support/env'
+
+/** The list item whose username line is exactly `username` (not a substring of another manager's). */
+const managerRow = (page: Page, username: string) =>
+  page.getByRole('listitem').filter({ has: page.getByText(new RegExp(`^${username}( · .*)?$`)) })
 
 test.use({ storageState: storageStatePath('admin') })
 
@@ -23,7 +27,7 @@ test.describe('manager store assignment', () => {
     const { username } = credentialsFor('manager')
     await page.goto('/managers')
     await expect(page.getByRole('heading', { level: 1, name: 'Managers' })).toBeVisible()
-    const row = page.getByRole('listitem').filter({ hasText: username }).first()
+    const row = managerRow(page, username)
     await expect(row).toBeVisible()
     await expect(row).not.toContainText(store.name)
 
@@ -39,6 +43,6 @@ test.describe('manager store assignment', () => {
 
     // The assignment is persisted: reload and look again.
     await page.reload()
-    await expect(page.getByRole('listitem').filter({ hasText: username }).first()).toContainText(store.name)
+    await expect(managerRow(page, username)).toContainText(store.name)
   })
 })

@@ -110,7 +110,7 @@ export class TestApi {
    */
   async assignStoreToManager(storeId: string): Promise<void> {
     const { managerId, storeIds } = await this.rememberManagerAssignment()
-    await this.send('PUT', `managers/${managerId}/stores`, { storeIds: [...storeIds, storeId] })
+    await this.send('PUT', `managers/${encodeURIComponent(managerId)}/stores`, { storeIds: [...storeIds, storeId] })
   }
 
   /**
@@ -168,7 +168,7 @@ export class TestApi {
       if (this.managerAssignment) {
         const { managerId, original } = this.managerAssignment
         try {
-          await this.send('PUT', `managers/${managerId}/stores`, { storeIds: original })
+          await this.send('PUT', `managers/${encodeURIComponent(managerId)}/stores`, { storeIds: original })
         } catch (error) {
           errors.push(error instanceof Error ? error.message : String(error))
         }
