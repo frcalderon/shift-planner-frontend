@@ -4,6 +4,22 @@ import { createPortal } from 'react-dom'
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+/** Open modals, last = top-most. Only the top-most one handles Escape and the Tab trap. */
+const openModals: HTMLElement[] = []
+let scrollLocks = 0
+let previousOverflow = ''
+
+function lockScroll() {
+  if (scrollLocks++ === 0) {
+    previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+  }
+}
+
+function unlockScroll() {
+  if (--scrollLocks === 0) document.body.style.overflow = previousOverflow
+}
+
 export type ModalProps = {
   title: string
   onClose: () => void
@@ -40,10 +56,14 @@ export function Modal({
     const panel = panelRef.current
     if (!panel) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    openModals.push(panel)
+    lockScroll()
+    const isTop = () => openModals[openModals.length - 1] === panel
     const focusables = () => Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
     ;(initialFocusRef?.current ?? focusables()[0] ?? panel).focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTop()) return
       if (event.key === 'Escape') {
         event.preventDefault()
         onCloseRef.current()
@@ -72,6 +92,8 @@ export function Modal({
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
+      openModals.splice(openModals.indexOf(panel), 1)
+      unlockScroll()
       if (previous?.isConnected) previous.focus()
     }
     // Focus handling runs once, when the dialog opens.

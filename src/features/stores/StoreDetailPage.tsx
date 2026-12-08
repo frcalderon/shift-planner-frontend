@@ -59,6 +59,8 @@ export function StoreDetailPage() {
       {
         onSuccess: () => {
           toast.success(`Store "${data.name}" deleted.`)
+          // Leave first: the store query is removed afterwards (see `useDeleteStore`), so this page never flashes
+          // a loading or not-found state.
           void navigate('/stores', { replace: true })
         },
         // 412 is reported by the global handler (toast + refetch); the rest is explained here (409 included).

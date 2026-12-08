@@ -62,8 +62,10 @@ export function useDeleteStore() {
       api.delete('/stores/{id}', { params: { path: { id }, header: ifMatch(version) } }),
     meta: { silent: true, invalidates: [queryKeys.stores] },
     onSuccess: (_data, { id }) => {
-      queryClient.removeQueries({ queryKey: queryKeys.store(id) })
-      return queryClient.invalidateQueries({ queryKey: queryKeys.stores })
+      // The detail page is still mounted until it navigates away: refetching or removing the deleted store now
+      // would flash a not-found or loading state. Refresh the rest, and drop the entry once the page has left.
+      setTimeout(() => queryClient.removeQueries({ queryKey: queryKeys.store(id) }), 0)
+      return queryClient.invalidateQueries({ queryKey: queryKeys.stores, predicate: (query) => query.queryKey[1] !== id })
     },
   })
 }
