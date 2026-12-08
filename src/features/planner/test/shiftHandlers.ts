@@ -16,7 +16,8 @@ export type FakeWeekEntry = { storeId: string; year: number; week: number; plan:
  * so a wrong request order or a stale version fails the test instead of passing silently:
  * - PUT/DELETE need `If-Match` (428 without it) equal to the current version (412 otherwise);
  * - business rules come before the version (409 `WEEK_CLOSED`, `STORE_CLOSED`, `SHIFT_OUTSIDE_STORE_HOURS` with
- *   `dayOfWeek`/`opensAt`/`closesAt`, `SHIFT_OVERLAP` with `conflictingShiftId`);
+ *   `dayOfWeek`/`opensAt`/`closesAt`, `SHIFT_OVERLAP` with the `conflicting*` members:
+ *   id, day, start/end, `conflictingStoreHidden` and, when visible, the store id and name taken from `db.stores`);
  * - overlaps are REJECTED, never merged, and checked for the employee across every store of the same ISO week;
  * - every PUT bumps the version; a POST starts at 0.
  * The weeks are registered in the `FakeWeekDb` too, so the overview handlers serve the same, changing, data.
@@ -27,9 +28,16 @@ export class StrictShiftBackend {
   private nextId = 1
   private gate: Promise<void> | null = null
 
+  /** Stores the caller cannot access (a MANAGER): a conflict there is reported as `conflictingStoreHidden: true`. */
+  readonly hiddenStoreIds = new Set<string>()
+  /** Answers SHIFT_OVERLAP like an older backend: `conflictingShiftId` only. */
+  legacyOverlap = false
+
+  private readonly db: FakeWeekDb
   private readonly weeks: FakeWeekEntry[]
 
   constructor(db: FakeWeekDb, weeks: FakeWeekEntry[]) {
+    this.db = db
     this.weeks = weeks
     for (const { storeId, year, week, plan } of weeks) db.setWeek(storeId, year, week, plan)
   }
@@ -182,18 +190,29 @@ export class StrictShiftBackend {
     // The same employee, any store, same ISO week and day; half-open ranges (touching is not overlapping).
     const conflicting = this.weeks
       .filter((w) => w.year === entry.year && w.week === entry.week)
-      .flatMap((w) => this.assignments(w))
-      .filter((a) => a.employeeId === assignment.employeeId)
-      .flatMap((a) => a.shifts)
+      .flatMap((w) => this.assignments(w).map((a) => ({ storeId: w.storeId, assignment: a })))
+      .filter(({ assignment: a }) => a.employeeId === assignment.employeeId)
+      .flatMap(({ storeId, assignment: a }) => a.shifts.map((shift) => ({ storeId, shift })))
       .find(
-        (s) =>
+        ({ shift: s }) =>
           s.id !== selfId &&
           s.dayOfWeek === body.dayOfWeek &&
           minutes(s.startTime) < minutes(body.endTime) &&
           minutes(body.startTime) < minutes(s.endTime),
       )
     if (conflicting) {
-      return problem({ title: 'Conflict', status: 409, code: 'SHIFT_OVERLAP', conflictingShiftId: conflicting.id }, 409)
+      const { shift, storeId } = conflicting
+      const base = { title: 'Conflict', status: 409, code: 'SHIFT_OVERLAP', conflictingShiftId: shift.id }
+      if (this.legacyOverlap) return problem(base, 409)
+      const details = {
+        ...base,
+        conflictingDayOfWeek: shift.dayOfWeek,
+        conflictingStartTime: shift.startTime,
+        conflictingEndTime: shift.endTime,
+      }
+      if (this.hiddenStoreIds.has(storeId)) return problem({ ...details, conflictingStoreHidden: true }, 409)
+      const name = this.db.stores.find((store) => store.id === storeId)?.name ?? `Store ${storeId}`
+      return problem({ ...details, conflictingStoreHidden: false, conflictingStoreId: storeId, conflictingStoreName: name }, 409)
     }
     return undefined
   }

@@ -69,7 +69,7 @@ export function useShiftEdits(storeId: string, week: IsoWeek) {
       if (isApiError(error) && [401, 412, 428].includes(error.status)) return // handled globally
       const plan = queryClient.getQueryData<WeekPlan>(overviewKey) ?? context?.snapshot
       const employeeName = plan?.assignments.find((a) => a.id === edit.assignmentId)?.employeeName
-      toast.error(await describeShiftError(error, { employeeName }))
+      toast.error(await describeShiftError(error, { employeeName, storeId }))
     },
     onSettled: () => {
       if (inflight(queryClient, mutationKey, -1) === 0) return queryClient.invalidateQueries({ queryKey: overviewKey })

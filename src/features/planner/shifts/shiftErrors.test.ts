@@ -14,6 +14,10 @@ vi.mock('../../../auth/keycloak', async (importOriginal) => ({
 
 const conflict = (code: string, extras: Record<string, unknown> = {}) => new ApiError({ status: 409, code, extras, isProblem: true })
 const overlap = conflict('SHIFT_OVERLAP', { conflictingShiftId: 'x1' })
+const details = { conflictingShiftId: 'x1', conflictingDayOfWeek: 2, conflictingStartTime: '10:00', conflictingEndTime: '14:00' }
+const visible = (id: string, name: string) =>
+  conflict('SHIFT_OVERLAP', { ...details, conflictingStoreHidden: false, conflictingStoreId: id, conflictingStoreName: name })
+const hidden = conflict('SHIFT_OVERLAP', { ...details, conflictingStoreHidden: true })
 
 describe('shiftErrorMessage', () => {
   it('explains a closed store day', () => {
@@ -25,7 +29,30 @@ describe('shiftErrorMessage', () => {
     expect(shiftErrorMessage(error)).toBe('The shift is outside the store opening hours on Tuesday (10:00–14:00).')
   })
 
-  it('names the employee, day and times of the conflicting shift, possibly in another store', () => {
+  it('names the store of the conflicting shift', () => {
+    expect(shiftErrorMessage(visible('s2', 'Centro'), { employeeName: 'Ana Lopez', storeId: 's1' })).toBe(
+      'Ana Lopez already has a shift on Tuesday 10:00–14:00 in Centro.',
+    )
+  })
+
+  it('says "this store" when the conflicting shift is in the edited store', () => {
+    expect(shiftErrorMessage(visible('s1', 'Centro'), { employeeName: 'Ana Lopez', storeId: 's1' })).toBe(
+      'Ana Lopez already has a shift on Tuesday 10:00–14:00 in this store.',
+    )
+  })
+
+  it('says "another store" when the store is hidden', () => {
+    expect(shiftErrorMessage(hidden, { employeeName: 'Ana Lopez', storeId: 's1' })).toBe(
+      'Ana Lopez already has a shift on Tuesday 10:00–14:00 in another store.',
+    )
+  })
+
+  it('treats incomplete members as a response without details', () => {
+    const noName = conflict('SHIFT_OVERLAP', { ...details, conflictingStoreHidden: false, conflictingStoreId: 's2' })
+    expect(shiftErrorMessage(noName)).toBe('This employee already has an overlapping shift (possibly in another store).')
+  })
+
+  it('without the members, names the employee, day and times of a read conflicting shift, possibly in another store', () => {
     const conflictingShift = { id: 'x1', assignmentId: 'other', day: 2 as const, start: 600, end: 840, version: 0 }
     expect(shiftErrorMessage(overlap, { employeeName: 'Ana Lopez', conflictingShift })).toBe(
       'Ana Lopez already has a shift on Tuesday 10:00–14:00 (possibly in another store).',
@@ -51,7 +78,17 @@ describe('shiftErrorMessage', () => {
 })
 
 describe('describeShiftError', () => {
-  it('reads the conflicting shift (GET /shifts/{id}) to describe an overlap', async () => {
+  it('sends no request when the 409 carries the conflicting details', async () => {
+    // No handler is registered: any request would fail the test (onUnhandledRequest: 'error').
+    expect(await describeShiftError(visible('s2', 'Centro'), { employeeName: 'Ana Lopez', storeId: 's1' })).toBe(
+      'Ana Lopez already has a shift on Tuesday 10:00–14:00 in Centro.',
+    )
+    expect(await describeShiftError(hidden, { employeeName: 'Ana Lopez', storeId: 's1' })).toBe(
+      'Ana Lopez already has a shift on Tuesday 10:00–14:00 in another store.',
+    )
+  })
+
+  it('reads the conflicting shift (GET /shifts/{id}) when the overlap has no details (older backend)', async () => {
     const requested: string[] = []
     server.use(
       http.get(`${config.apiBaseUrl}/shifts/:id`, ({ params }) => {

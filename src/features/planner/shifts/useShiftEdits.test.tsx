@@ -13,7 +13,7 @@ import { server } from '../../../test/server'
 import { ToastProvider } from '../../../ui/toast'
 import { useWeekPlan } from '../useWeekPlan'
 import { FakeWeekDb } from '../test/fakeWeekDb'
-import { ANA, BEN, OPEN_ALL_WEEK_DAYS, defaultAssignments, makeAssignment, makeShift } from '../test/fixtures'
+import { ANA, BEN, OPEN_ALL_WEEK_DAYS, defaultAssignments, makeAssignment, makeShift, makeStore } from '../test/fixtures'
 import { overviewHandlers, problem } from '../test/overviewHandlers'
 import { StrictShiftBackend, type FakeWeekEntry } from '../test/shiftHandlers'
 import { SHIFT_GONE_MESSAGE } from './shiftErrors'
@@ -42,6 +42,7 @@ async function setup({ otherStore }: { otherStore?: ReturnType<typeof makeShift>
   const s1: FakeWeekEntry = { storeId: 's1', ...WEEK, plan: { assignments: defaultAssignments(), days: OPEN_ALL_WEEK_DAYS } }
   const weeks = [s1]
   if (otherStore) {
+    db.stores.push(makeStore({ id: 's2', name: 'Centro' }))
     weeks.push({
       storeId: 's2',
       ...WEEK,
@@ -178,11 +179,11 @@ describe('useShiftEdits', () => {
     await settled()
 
     expect(backend.writes()).toEqual(['DELETE sh2 @0 → 204', 'PUT sh1 @0 → 409'])
-    expect(backend.log).toContain('GET x1 → 200')
+    expect(backend.log.some((line) => line.startsWith('GET'))).toBe(false) // the 409 carries the details: no GET /shifts/{id}
     // sh2 is gone on the server and the refetch shows it: no stale block is left on the grid.
     expect(anaMonday().map(range)).toEqual([['sh1', 540, 780, 0]])
     expect(
-      await screen.findByText('Ana Lopez already has a shift on Monday 13:30–14:30 (possibly in another store).'),
+      await screen.findByText('Ana Lopez already has a shift on Monday 13:30–14:30 in Centro.'),
     ).toBeInTheDocument()
   })
 
@@ -194,8 +195,57 @@ describe('useShiftEdits', () => {
     await settled()
     expect(shifts().filter((s) => s.day === 3)).toEqual([])
     expect(
-      await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 (possibly in another store).'),
+      await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 in Centro.'),
     ).toBeInTheDocument()
+  })
+
+  it('says "in another store" when the conflicting store is hidden from the user', async () => {
+    const { backend, edit, settled } = await setup({
+      otherStore: [makeShift({ id: 'x1', assignmentId: 'a9', dayOfWeek: 3, startTime: '10:00', endTime: '14:00' })],
+    })
+    backend.hiddenStoreIds.add('s2')
+    edit(create(720, 840, 3))
+    await settled()
+    expect(await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 in another store.')).toBeInTheDocument()
+    expect(backend.log.some((line) => line.startsWith('GET'))).toBe(false)
+  })
+
+  it('says "in this store" when the conflicting shift is in the same store', async () => {
+    const { edit, settled } = await setup()
+    // The backend reports a conflict in the store being edited (a shift the client does not know about).
+    server.use(
+      http.post(`${config.apiBaseUrl}/shifts`, () =>
+        problem(
+          {
+            title: 'Conflict',
+            status: 409,
+            code: 'SHIFT_OVERLAP',
+            conflictingShiftId: 'z9',
+            conflictingDayOfWeek: 3,
+            conflictingStartTime: '10:00',
+            conflictingEndTime: '14:00',
+            conflictingStoreHidden: false,
+            conflictingStoreId: 's1',
+            conflictingStoreName: 'Downtown',
+          },
+          409,
+        ),
+      ),
+    )
+    edit(create(720, 840, 3))
+    await settled()
+    expect(await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 in this store.')).toBeInTheDocument()
+  })
+
+  it('falls back to GET /shifts/{id} when the 409 has no conflicting details (older backend)', async () => {
+    const { backend, edit, settled } = await setup({
+      otherStore: [makeShift({ id: 'x1', assignmentId: 'a9', dayOfWeek: 3, startTime: '10:00', endTime: '14:00' })],
+    })
+    backend.legacyOverlap = true
+    edit(create(720, 840, 3))
+    await settled()
+    expect(await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 (possibly in another store).')).toBeInTheDocument()
+    expect(backend.log).toContain('GET x1 → 200')
   })
 
   it('continues after a 404 on an absorbed DELETE', async () => {

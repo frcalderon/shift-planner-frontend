@@ -8,7 +8,7 @@ import { dragInColumn } from '../../../test/pointer'
 import { composeWrappers, withAuth, withConfirm, withQuery, withToasts } from '../../../test/render'
 import { server } from '../../../test/server'
 import { FakeWeekDb } from '../test/fakeWeekDb'
-import { ANA, defaultAssignments, makeAssignment, makeShift } from '../test/fixtures'
+import { ANA, defaultAssignments, makeAssignment, makeShift, makeStore } from '../test/fixtures'
 import { overviewHandlers } from '../test/overviewHandlers'
 import { StrictShiftBackend, type FakeWeekEntry } from '../test/shiftHandlers'
 
@@ -28,6 +28,7 @@ async function setup({ closed = false, otherStore }: { closed?: boolean; otherSt
   const db = new FakeWeekDb()
   const weeks: FakeWeekEntry[] = [{ storeId: 's1', year: 2026, week: 50, plan: { assignments: defaultAssignments(), closed } }]
   if (otherStore) {
+    db.stores.push(makeStore({ id: 's2', name: 'Centro' }))
     weeks.push({
       storeId: 's2',
       year: 2026,
@@ -133,7 +134,7 @@ describe('editing shifts on the planner grid', () => {
     dragInColumn(day('Wednesday'), y('12:00'), { via: [y('15:45')] })
 
     expect(
-      await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 (possibly in another store).'),
+      await screen.findByText('Ana Lopez already has a shift on Wednesday 10:00–14:00 in Centro.'),
     ).toBeInTheDocument()
     expect(backend.writes()).toEqual(['POST → 409'])
     await waitFor(() => expect(within(day('Wednesday')).queryByText('Ana Lopez')).not.toBeInTheDocument())
