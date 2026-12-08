@@ -49,6 +49,8 @@ test.describe('employees management', () => {
     await page.getByRole('button', { name: 'Delete' }).click()
     await page.getByRole('alertdialog', { name: 'Delete employee?' }).getByRole('button', { name: 'Delete' }).click()
     await expect(page).toHaveURL(/\/employees$/)
+    // Wait for the list (or its empty state) so the next assertion can't pass before the data loads.
+    await expect(page.getByRole('table').or(page.getByText('No employees yet'))).toBeVisible()
     await expect(page.getByRole('link', { name: renamed })).toHaveCount(0)
   })
 })
