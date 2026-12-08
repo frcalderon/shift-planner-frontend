@@ -35,14 +35,14 @@ test.describe('weekly assignments', () => {
 
     const employees = page.getByRole('region', { name: 'Assigned employees' })
     await expect(employees.getByRole('button', { name: employeeName, exact: true })).toBeVisible()
-    await expect(employees.getByText('30.00 h')).toBeVisible()
+    await expect(employees.getByText('30.00 h', { exact: true })).toBeVisible()
 
     // Edit the contracted hours.
     await employees.getByRole('button', { name: `Edit hours of ${employeeName}` }).click()
     const edit = page.getByRole('dialog', { name: /Contracted hours of/ })
     await edit.getByRole('textbox', { name: /Contracted hours/ }).fill('24.5')
     await edit.getByRole('button', { name: 'Save changes' }).click()
-    await expect(employees.getByText('24.50 h')).toBeVisible()
+    await expect(employees.getByText('24.50 h', { exact: true })).toBeVisible()
 
     // Remove it, after the confirmation.
     await employees.getByRole('button', { name: `Remove ${employeeName}` }).click()
