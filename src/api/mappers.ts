@@ -6,7 +6,8 @@
 // authoritative on reads and the client validates (`validateShift`) before writing.
 // On malformed data they throw `ContractError`.
 import { roundHours } from '../domain/hours'
-import { isValidIsoWeek, type IsoWeek } from '../domain/isoWeek'
+import { isValidIsoWeek, type CalendarDate, type IsoWeek } from '../domain/isoWeek'
+import type { WeekPlan } from '../domain/weekPlan'
 import { MINUTES_PER_DAY, formatTime, parseTime } from '../domain/time'
 import { DAYS_OF_WEEK, isDayOfWeek } from '../domain/types'
 import type { DayHours, DayOfWeek, Hours, Minutes, Shift, WeeklyHours } from '../domain/types'
@@ -15,6 +16,7 @@ import type {
   Shift as ApiShift,
   ShiftCreateRequest as ApiShiftCreateRequest,
   ShiftUpdateRequest as ApiShiftUpdateRequest,
+  WeekOverview as ApiWeekOverview,
 } from './types'
 
 /** The server sent (or the client was about to send) data that breaks the API contract. */
@@ -135,5 +137,60 @@ export function shiftToUpdateRequest(shift: { day: DayOfWeek; start: Minutes; en
     dayOfWeek: shift.day,
     startTime: timeToWire(shift.start),
     endTime: timeToWire(shift.end),
+  }
+}
+
+// --- Week overview ------------------------------------------------------------------
+
+/** "2026-12-07" -> { year: 2026, month: 12, day: 7 }. Throws unless a real calendar date. */
+export function calendarDateFromWire(date: string): CalendarDate {
+  const match = typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null
+  if (!match) throw new ContractError(`Invalid date "${String(date)}": expected yyyy-MM-dd`)
+  const result = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
+  const probe = new Date(0)
+  probe.setUTCFullYear(result.year, result.month - 1, result.day)
+  if (probe.getUTCFullYear() !== result.year || probe.getUTCMonth() + 1 !== result.month || probe.getUTCDate() !== result.day) {
+    throw new ContractError(`Invalid date "${date}"`)
+  }
+  return result
+}
+
+/** The week overview as domain data; shifts of all assignments are flattened into `shifts`. */
+export function weekPlanFromWire(overview: ApiWeekOverview): WeekPlan {
+  const days = {} as Record<DayOfWeek, Hours>
+  for (const total of overview.totals.days) days[dayOfWeekFromWire(total.dayOfWeek)] = hoursFromWire(total.plannedHours)
+  for (const day of DAYS_OF_WEEK) days[day] ??= 0
+
+  return {
+    storeId: overview.storeId,
+    week: isoWeekFromWire(overview),
+    startDate: calendarDateFromWire(overview.startDate),
+    endDate: calendarDateFromWire(overview.endDate),
+    schedule: weeklyHoursFromWire(overview.schedule),
+    scheduleSource: overview.schedule.source,
+    assignments: overview.assignments.map((assignment) => ({
+      id: assignment.id,
+      employeeId: assignment.employeeId,
+      employeeName: assignment.employeeName,
+      contractedHours: hoursFromWire(assignment.contractedHours),
+      version: assignment.version,
+      server: {
+        planned: hoursFromWire(assignment.plannedHours),
+        contracted: hoursFromWire(assignment.contractedHours),
+        difference: hoursFromWire(assignment.difference),
+        daysWorked: assignment.daysWorked,
+        daysOff: assignment.daysOff,
+      },
+    })),
+    shifts: overview.assignments.flatMap((assignment) => assignment.shifts.map(shiftFromWire)),
+    serverTotals: {
+      days,
+      planned: hoursFromWire(overview.totals.plannedHours),
+      contracted: hoursFromWire(overview.totals.contractedHours),
+      difference: hoursFromWire(overview.totals.difference),
+    },
+    closed: overview.closed,
+    closedAt: overview.closedAt,
+    closedBy: overview.closedBy,
   }
 }
