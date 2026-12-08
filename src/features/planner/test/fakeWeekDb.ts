@@ -21,6 +21,8 @@ export class FakeWeekDb {
   private nextId = 1
   /** Every overview request received, as "storeId/year/week". */
   readonly overviewRequests: string[] = []
+  /** The store's default hours, restored when an override is deleted. */
+  defaultDays: DayHours[] = OPEN_ALL_WEEK_DAYS
   fallback: FakeWeek = { assignments: defaultAssignments(), days: OPEN_ALL_WEEK_DAYS }
 
   constructor(stores: Store[] = [makeStore()]) {
@@ -65,6 +67,26 @@ export class FakeWeekDb {
 
   isClosed(storeId: string, year: number, week: number): boolean {
     return this.plan(storeId, year, week).closed ?? false
+  }
+
+  setWeekClosed(storeId: string, year: number, week: number) {
+    this.plan(storeId, year, week).closed = true
+  }
+
+  /** Creates or replaces the override of a week (the effective schedule becomes `days`, source `OVERRIDE`). */
+  setOverride(storeId: string, year: number, week: number, days: DayHours[]) {
+    const plan = this.plan(storeId, year, week)
+    plan.days = days
+    plan.source = 'OVERRIDE'
+  }
+
+  /** Removes the override of a week; `false` when it had none. The week goes back to the default hours. */
+  clearOverride(storeId: string, year: number, week: number): boolean {
+    const plan = this.plan(storeId, year, week)
+    if (plan.source !== 'OVERRIDE') return false
+    plan.days = this.defaultDays
+    plan.source = 'DEFAULT'
+    return true
   }
 
   /** Adds an assignment (version 0); `undefined` when the employee is already in the week. */

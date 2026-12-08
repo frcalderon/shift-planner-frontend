@@ -5,6 +5,7 @@ import {
   isAllClosed,
   setDayClosed,
   toWeeklyHours,
+  unplacedServerErrors,
   validateDayDraft,
   validateWeeklyHours,
   weeklyHoursEqual,
@@ -72,5 +73,19 @@ describe('weekly drafts', () => {
   it('uses the backend field paths (Monday is days[0])', () => {
     expect(fieldPath(1, 'opensAt')).toBe('days[0].opensAt')
     expect(fieldPath(3, 'closesAt')).toBe('days[2].closesAt')
+  })
+})
+
+describe('unplacedServerErrors', () => {
+  it('keeps only the messages the editor cannot place on a row', () => {
+    expect(
+      unplacedServerErrors({
+        'days[0]': 'row',
+        'days[6].opensAt': 'field',
+        'days[2].closesAt': 'field',
+        days: 'Seven days are required.',
+        'days[7].opensAt': 'No such day.',
+      }),
+    ).toEqual(['Seven days are required.', 'No such day.'])
   })
 })

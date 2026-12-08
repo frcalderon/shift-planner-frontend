@@ -103,6 +103,20 @@ describe('WeeklyHoursEditor', () => {
     expect(onEditField).toHaveBeenCalledWith('days[2].closesAt')
   })
 
+  it('shows a server error addressed to a time of a closed day on its row, linked with aria-describedby', () => {
+    render(
+      <Harness
+        initial={allClosed()}
+        serverErrors={{ 'days[2].opensAt': 'The closing time must be after the opening time.', 'days[4]': 'Duplicate day.' }}
+      />,
+    )
+    const wednesday = screen.getByRole('group', { name: 'Wednesday' })
+    expect(wednesday).toHaveTextContent('The closing time must be after the opening time.')
+    expect(wednesday).toHaveAccessibleDescription('The closing time must be after the opening time.')
+    expect(screen.getByRole('group', { name: 'Friday' })).toHaveAccessibleDescription('Duplicate day.')
+    expect(screen.getByRole('group', { name: 'Monday' })).not.toHaveAttribute('aria-describedby')
+  })
+
   it('is usable with the keyboard', async () => {
     const user = userEvent.setup()
     render(<Harness initial={{ ...allClosed(), 1: open(540, 1020) }} />)

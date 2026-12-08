@@ -11,6 +11,7 @@ import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
+import { WeekScheduleControls } from '../schedule/WeekScheduleControls'
 import { AssignmentList } from './AssignmentList'
 import { useAssignmentControls } from './assignments/useAssignmentControls'
 import { useWeekParams, weekPath } from './useWeekParams'
@@ -59,7 +60,11 @@ function WeekPlanner({ storeId, week }: { storeId: string; week: IsoWeek }) {
 
   return (
     <div className="space-y-4">
-      <WeekHeader storeId={storeId} week={week} />
+      <WeekHeader
+        storeId={storeId}
+        week={week}
+        extras={plan.isSuccess ? <WeekScheduleControls plan={plan.data} /> : undefined}
+      />
       {plan.isPending ? (
         <LoadingState label="Loading week…" />
       ) : plan.isError ? (

@@ -17,13 +17,11 @@ import {
   hasErrors,
   isAllClosed,
   toWeeklyHours,
+  unplacedServerErrors,
   validateWeeklyHours,
   weeklyHoursEqual,
   type WeeklyHoursDraft,
 } from './weeklyHours'
-
-/** Matches the paths the editor shows on its rows (`days[2]`, `days[2].opensAt`). */
-const ROW_PATH = /^days\[\d+\](\.(opensAt|closesAt))?$/
 
 /** Edits the default weekly opening hours of a store (`/stores/:storeId/hours`). */
 export function StoreDefaultHoursPage() {
@@ -90,9 +88,7 @@ export function StoreDefaultHoursPage() {
 
   const value = current ?? hours.data
   const valid = !hasErrors(validateWeeklyHours(value))
-  const otherServerErrors = Object.entries(server.errors)
-    .filter(([path]) => !ROW_PATH.test(path))
-    .map(([, message]) => message)
+  const otherServerErrors = unplacedServerErrors(server.errors)
 
   const onSave = () => {
     const request = toWeeklyHours(value)
