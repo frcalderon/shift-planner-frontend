@@ -55,8 +55,8 @@ describe('week planner page', () => {
     expect(within(monday).getByText(/15:00 – 19:00/)).toBeInTheDocument()
     expect(within(screen.getByRole('group', { name: 'Tuesday' })).getByText('Ben Ortiz')).toBeInTheDocument()
 
-    // Read-only: no way to edit yet, and Sunday (closed) is disabled.
-    expect(screen.queryByRole('button', { name: /Delete shift/ })).not.toBeInTheDocument()
+    // Editable (shift edits are tested in shifts/EditableWeekGrid.test.tsx); Sunday (closed) is disabled.
+    expect(within(monday).getAllByRole('button', { name: 'Delete shift for Ana Lopez' })).toHaveLength(2)
     expect(screen.getByRole('group', { name: 'Sunday' })).toHaveAttribute('aria-disabled', 'true')
     expect(db.overviewRequests).toEqual(['s1/2026/50'])
   })

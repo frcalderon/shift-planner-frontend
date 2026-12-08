@@ -32,15 +32,21 @@ type DragOptions = {
   escape?: boolean
   /** Stop before the pointerup (the drag stays in progress). */
   hold?: boolean
+  /** 'mouse' by default; 'touch' simulates a finger (pointer events carry the type). */
+  pointerType?: 'mouse' | 'touch' | 'pen'
 }
 
 /** Presses at `fromY`, moves through `via` and releases at the last position (`clientY` is relative to the column top stub). */
-export function dragInColumn(column: HTMLElement, fromY: number, { target = column, via = [], escape = false, hold = false }: DragOptions = {}): void {
+export function dragInColumn(
+  column: HTMLElement,
+  fromY: number,
+  { target = column, via = [], escape = false, hold = false, pointerType = 'mouse' }: DragOptions = {},
+): void {
   stubPointerGeometry(column)
-  fireEvent.pointerDown(target, { clientY: fromY, pointerId: 1 })
+  fireEvent.pointerDown(target, { clientY: fromY, pointerId: 1, pointerType })
   let lastY = fromY
   for (const y of via) {
-    fireEvent.pointerMove(column, { clientY: y, pointerId: 1 })
+    fireEvent.pointerMove(column, { clientY: y, pointerId: 1, pointerType })
     lastY = y
   }
   if (hold) return
@@ -48,8 +54,8 @@ export function dragInColumn(column: HTMLElement, fromY: number, { target = colu
     act(() => {
       fireEvent.keyDown(window, { key: 'Escape' })
     })
-    fireEvent.pointerUp(column, { clientY: lastY, pointerId: 1 })
+    fireEvent.pointerUp(column, { clientY: lastY, pointerId: 1, pointerType })
     return
   }
-  fireEvent.pointerUp(column, { clientY: lastY, pointerId: 1 })
+  fireEvent.pointerUp(column, { clientY: lastY, pointerId: 1, pointerType })
 }

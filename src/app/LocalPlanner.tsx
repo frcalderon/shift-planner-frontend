@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { StoreHoursPanel } from '../components/StoreHoursPanel'
-import type { EditIntent } from '../components/gridTypes'
+import type { EditIntent } from '../domain/editIntent'
 import { WeekGrid } from '../components/WeekGrid'
 import { WorkerList } from '../components/WorkerList'
 import { StateProvider, useAppState } from '../state/context'
