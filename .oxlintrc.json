@@ -16,6 +16,24 @@
       {
         "allowConstantExport": true
       }
+    ],
+    "no-restricted-globals": [
+      "error",
+      {
+        "name": "fetch",
+        "message": "Do not call fetch directly: use the client in src/api (api.get/post/put/delete)."
+      }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "src/api/**",
+        "src/test/**"
+      ],
+      "rules": {
+        "no-restricted-globals": "off"
+      }
+    }
+  ]
 }

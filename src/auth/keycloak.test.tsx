@@ -77,6 +77,14 @@ describe('getAccessToken', () => {
     expect(fake.updateToken).toHaveBeenCalledWith(30)
   })
 
+  it('forces a refresh with { force: true }', async () => {
+    const fake = createFakeKeycloak()
+    fake.token = 'some-token'
+    setKeycloakFactory(() => fake)
+    await getAccessToken({ force: true })
+    expect(fake.updateToken).toHaveBeenCalledWith(-1)
+  })
+
   it('redirects to login (once) with the current URL when the refresh token has expired', async () => {
     window.history.replaceState(null, '', '/stores/s1?tab=hours')
     const fake = createFakeKeycloak()

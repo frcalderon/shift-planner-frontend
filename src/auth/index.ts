@@ -1,6 +1,6 @@
 export { AuthProvider } from './AuthProvider'
 export { AuthContext, useAuth, type AuthContextValue } from './AuthContext'
-export { AuthUnavailableError, getAccessToken, SessionExpiredError } from './keycloak'
+export { AuthUnavailableError, getAccessToken, redirectToLogin, SessionExpiredError } from './keycloak'
 export { useCurrentUser } from './useCurrentUser'
 export { UserMenu } from './UserMenu'
 export { APP_ROLES, hasRole, type AppRole, type CurrentUser } from './user'

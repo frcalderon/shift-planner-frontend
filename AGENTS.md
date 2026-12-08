@@ -38,6 +38,8 @@ Run `npm run lint`, `npx tsc -b`, `npm test` and `npm run build` before reportin
   `src/api/schema.d.ts` is generated from it by `npm run api:types` (never edit by hand; CI fails if stale).
   Import the aliases from `src/api/types.ts`. To refresh: copy the spec from the backend (or `npm run api:fetch-spec`),
   run `npm run api:types`, commit both.
+- HTTP: use `api` from `src/api/client.ts` (`api.get/post/put/delete` return data or throw `ApiError`/`NetworkError`; `ifMatch(version)`
+  for versioned writes; `fetchAllPages` for paged lists). Never call `fetch` outside `src/api` (oxlint rule).
 - `src/features/<area>/`: screens, hooks and their tests.
 - `src/components/`, `src/state/`: existing UI and state code (being migrated to the structure above).
 - `src/config.ts`: typed environment access.
