@@ -26,6 +26,8 @@ export type WeekGridProps = {
   dayHeaderExtra?: (day: DayOfWeek) => ReactNode
   /** False turns the preview red and cancels the drop. */
   validatePreview?: (preview: NonNullable<DragPreview>) => boolean
+  /** A drop was cancelled because `validatePreview` refused it. */
+  onDropRejected?: (preview: NonNullable<DragPreview>) => void
 }
 
 /**
@@ -43,6 +45,7 @@ export function WeekGrid({
   onPreviewChange,
   dayHeaderExtra,
   validatePreview,
+  onDropRejected,
 }: WeekGridProps) {
   // Time axis shared by the 7 columns: from the week's earliest opening to
   // its latest closing (closed days are ignored), so every day lines up.
@@ -142,6 +145,7 @@ export function WeekGrid({
             onIntent={onIntent}
             onPreviewChange={onPreviewChange}
             validatePreview={validatePreview}
+            onDropRejected={onDropRejected}
           />
         ))}
       </div>

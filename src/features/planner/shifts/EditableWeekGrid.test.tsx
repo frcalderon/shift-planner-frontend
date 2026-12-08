@@ -155,6 +155,8 @@ describe('editing shifts on the planner grid', () => {
     dragInColumn(day('Monday'), y('13:00'), { via: [y('13:45')], hold: true })
     expect(day('Monday').querySelector('.border-dashed')).toHaveClass('border-red-500')
     dragInColumn(day('Monday'), y('13:00'), { via: [y('13:45')] })
+    // The cancelled drop is explained (toasts live in a polite aria-live region).
+    expect(await screen.findByText('Saving, try again in a moment.')).toBeInTheDocument()
 
     release()
     await waitFor(() => expect(document.querySelector('[data-shift-id="sh1"]')).not.toHaveAttribute('aria-busy'))

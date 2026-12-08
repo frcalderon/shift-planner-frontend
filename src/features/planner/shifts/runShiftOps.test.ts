@@ -69,8 +69,19 @@ describe('runShiftOps against the strict fake backend', () => {
   it('treats a 404 on an absorbed DELETE as done and continues', async () => {
     const backend = setup()
     backend.remove('sh2')
-    await runShiftOps([deleteSh2, putSh1])
+    const onDeleted = vi.fn()
+    await runShiftOps([deleteSh2, putSh1], { onDeleted })
     expect(backend.writes()).toEqual(['DELETE sh2 @0 → 404', 'PUT sh1 @0 → 200'])
+    expect(onDeleted).toHaveBeenCalledWith(deleteSh2)
+  })
+
+  it('reports each successful DELETE before a later op fails', async () => {
+    setup()
+    const onDeleted = vi.fn()
+    const outside: ShiftOp = { ...putSh1, range: { start: 540, end: 1320 } } // past 21:00: 409
+    await expect(runShiftOps([deleteSh2, outside], { onDeleted })).rejects.toMatchObject({ status: 409 })
+    expect(onDeleted).toHaveBeenCalledTimes(1)
+    expect(onDeleted).toHaveBeenCalledWith(deleteSh2)
   })
 
   it('fails on a 404 of the PUT', async () => {

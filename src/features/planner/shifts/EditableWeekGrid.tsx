@@ -64,14 +64,24 @@ export function EditableWeekGrid({ plan, lanes, activeAssignmentId, onPreviewCha
   )
 
   // Same rules as the drop itself: a preview is valid unless `planEdit` would reject it.
-  const validatePreview = useCallback(
+  const planPreview = useCallback(
     (preview: NonNullable<DragPreview>) => {
       const intent: EditIntent = preview.shiftId
         ? { kind: 'update', shiftId: preview.shiftId, range: preview.range }
         : { kind: 'create', assignmentId: preview.assignmentId, day: preview.day, range: preview.range }
-      return planEdit(plan, intent, { pendingIds: pendingShiftIds, newId: () => 'tmp-preview' }).status !== 'rejected'
+      return planEdit(plan, intent, { pendingIds: pendingShiftIds, newId: () => 'tmp-preview' })
     },
     [plan, pendingShiftIds],
+  )
+  const validatePreview = useCallback((preview: NonNullable<DragPreview>) => planPreview(preview).status !== 'rejected', [planPreview])
+
+  // A red drop is cancelled by the grid: say why (toasts are announced politely).
+  const onDropRejected = useCallback(
+    (preview: NonNullable<DragPreview>) => {
+      const result = planPreview(preview)
+      if (result.status === 'rejected') toast.info(REJECTION_MESSAGES[result.reason], { id: 'shift-edit-rejected' })
+    },
+    [planPreview, toast],
   )
 
   return (
@@ -86,6 +96,7 @@ export function EditableWeekGrid({ plan, lanes, activeAssignmentId, onPreviewCha
       onPreviewChange={onPreviewChange}
       dayHeaderExtra={dayHeaderExtra}
       validatePreview={validatePreview}
+      onDropRejected={onDropRejected}
     />
   )
 }

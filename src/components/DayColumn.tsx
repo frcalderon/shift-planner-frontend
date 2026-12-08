@@ -53,6 +53,8 @@ type Props = {
   onPreviewChange?: (preview: DragPreview) => void
   /** False turns the preview red and cancels the drop. */
   validatePreview?: (preview: NonNullable<DragPreview>) => boolean
+  /** Called with the preview of a drop cancelled because `validatePreview` refused it (to explain why). */
+  onDropRejected?: (preview: NonNullable<DragPreview>) => void
 }
 
 /** Row (cell index) corresponding to a pixel offset. */
@@ -80,6 +82,7 @@ export function DayColumn({
   onIntent,
   onPreviewChange,
   validatePreview,
+  onDropRejected,
 }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null)
   const locked = readOnly || !onIntent
@@ -319,6 +322,8 @@ export function DayColumn({
       } else {
         onIntent?.({ kind: 'update', shiftId: drag.shiftId, range })
       }
+    } else if (preview) {
+      onDropRejected?.(preview)
     }
 
     setDrag(null)

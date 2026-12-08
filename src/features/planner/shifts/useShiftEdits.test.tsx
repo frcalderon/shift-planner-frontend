@@ -313,6 +313,58 @@ describe('useShiftEdits', () => {
     expect(backend.writes()).toEqual(['POST → 201'])
     expect(backend.shiftsOf('s1').filter((s) => s.assignmentId === BEN)).toHaveLength(1)
   })
+
+  describe('while another edit is in flight (no refetch yet)', () => {
+    /** Holds Ben's PUT of sh3 until the returned function is called; then it fails (it only has to stay pending). */
+    function holdBensEdit() {
+      let release = () => {}
+      const released = new Promise<void>((resolve) => (release = resolve))
+      server.use(
+        http.put(`${config.apiBaseUrl}/shifts/sh3`, async () => {
+          await released
+          return problem({ title: 'Boom', status: 500 }, 500)
+        }, { once: true }),
+      )
+      return release
+    }
+
+    it('a partial failure does not bring back the shift already deleted on the server (no ghost block)', async () => {
+      const { backend, anaMonday, edit, settled, db } = await setup({
+        otherStore: [makeShift({ id: 'x1', assignmentId: 'a9', dayOfWeek: 1, startTime: '13:30', endTime: '14:30' })],
+      })
+      const release = holdBensEdit()
+      edit(update('sh3', 600, 900))
+      edit(create(780, 900)) // DELETE sh2 succeeds, PUT sh1 09:00–19:00 gets 409 (store s2)
+
+      await waitFor(() => expect(backend.writes()).toEqual(['DELETE sh2 @0 → 204', 'PUT sh1 @0 → 409']))
+      expect(await screen.findByText(/Ana Lopez already has a shift on Monday 13:30–14:30/)).toBeInTheDocument()
+      // Rolled back before any refetch: sh1 is back to 09:00–13:00 and sh2 stays gone, as on the server.
+      expect(anaMonday().map(range)).toEqual([['sh1', 540, 780, 0]])
+      expect(db.overviewRequests).toHaveLength(1)
+
+      release()
+      await settled()
+      expect(db.overviewRequests).toHaveLength(2)
+      expect(anaMonday().map(range)).toEqual([['sh1', 540, 780, 0]])
+    })
+
+    it('a 412 waits for the last pending edit before refetching the week', async () => {
+      const { backend, notify, anaMonday, edit, settled, db } = await setup()
+      backend.bumpVersion('sh1')
+      const release = holdBensEdit()
+      edit(update('sh3', 600, 900))
+      edit(update('sh1', 540, 600))
+
+      await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ message: STALE_VERSION_MESSAGE })))
+      expect(backend.writes()).toEqual(['PUT sh1 @0 → 412'])
+      expect(db.overviewRequests).toHaveLength(1)
+
+      release()
+      await settled()
+      expect(db.overviewRequests).toHaveLength(2)
+      expect(anaMonday()[0]).toMatchObject({ id: 'sh1', start: 540, end: 780, version: 1 })
+    })
+  })
 })
 
 describe('the strict fake backend', () => {
