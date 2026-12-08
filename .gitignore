@@ -26,3 +26,8 @@ dist-ssr
 
 # Claude Code local state (agent worktrees)
 .claude/
+
+# Playwright (E2E): reports, traces and per-user login state (session cookies)
+playwright-report/
+test-results/
+e2e/.auth/
