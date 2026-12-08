@@ -1,9 +1,16 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { currentIsoWeek, nextIsoWeek } from '../src/domain/isoWeek'
 import { TestApi } from './support/api'
 import { storageStatePath } from './support/env'
 
 test.use({ storageState: storageStatePath('admin') })
+
+// Toasts stack; waiting for each one to go away keeps the next assertion on a single, newest toast.
+async function expectToastThenGone(page: Page, message: string) {
+  const toast = page.getByText(message)
+  await expect(toast).toBeVisible()
+  await expect(toast).toHaveCount(0, { timeout: 15_000 })
+}
 
 test.describe('publish week', () => {
   let api: TestApi
@@ -38,7 +45,7 @@ test.describe('publish week', () => {
     await expect(dialog.getByRole('list', { name: 'Recipients' })).toContainText(employeeName)
     await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Week published. 1 employee notified by email.')).toBeVisible()
+    await expectToastThenGone(page, 'Week published. 1 employee notified by email.')
     await expect(page.getByText(/^Published by .+ on /)).toBeVisible()
     await expect(page.getByText(/changes pending/)).toHaveCount(0)
 
@@ -54,7 +61,7 @@ test.describe('publish week', () => {
     await expect(dialog.getByRole('list', { name: 'Recipients' })).toContainText(`${employeeName}(Changed)`)
     await dialog.getByRole('button', { name: 'Publish changes' }).click()
     await expect(dialog).toBeHidden()
-    await expect(page.getByText('Week published. 1 employee notified by email.')).toBeVisible()
+    await expectToastThenGone(page, 'Week published. 1 employee notified by email.')
     await expect(page.getByText(/changes pending/)).toHaveCount(0)
     await expect(rows.getByText('Changed')).toHaveCount(0)
 

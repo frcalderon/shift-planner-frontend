@@ -53,7 +53,8 @@ export class FakeWeekDb {
     const plan = this.weeks.get(this.key(storeId, year, week)) ?? this.fallback
     const published = plan.publication
     const current = plan.assignments ?? []
-    // Like the backend: an assignment is "changed" when it is new or its contract or shifts differ from the publication.
+    // Like the backend (PublicationDiff): changed = new since publication, or contracted hours (numeric) or the sorted
+    // shifts (day, start, end; ids ignored) differ. Deleting and recreating an identical shift is not a change.
     const assignments = current.map((a) => ({
       ...a,
       changedSincePublication: published ? published.snapshot[a.employeeId]?.signature !== signature(a) : false,
