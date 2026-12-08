@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { errorMessage } from '../../api/errorMessages'
+import { useCan } from '../../auth'
 import { employeeColor } from '../../domain/employeeColor'
 import { formatHours } from '../../domain/hours'
 import { Button } from '../../ui/Button'
@@ -23,6 +24,7 @@ export function EmployeesPage() {
   const [params, setParams] = useSearchParams()
   const page = pageFromParams(params)
   const employees = useEmployees(page)
+  const canCreate = useCan('employee.create')
   const [creating, setCreating] = useState(false)
   const navigate = useNavigate()
   const toast = useToast()
@@ -41,7 +43,7 @@ export function EmployeesPage() {
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-800">Employees</h1>
-        <Button onClick={() => setCreating(true)}>New employee</Button>
+        {canCreate && <Button onClick={() => setCreating(true)}>New employee</Button>}
       </div>
 
       {employees.isPending ? (
@@ -51,8 +53,10 @@ export function EmployeesPage() {
       ) : employees.data.content.length === 0 ? (
         <EmptyState
           title="No employees yet"
-          description="Create the first employee to start assigning shifts."
-          action={<Button onClick={() => setCreating(true)}>Create an employee</Button>}
+          description={
+            canCreate ? 'Create the first employee to start assigning shifts.' : 'Ask an administrator to create employees.'
+          }
+          action={canCreate ? <Button onClick={() => setCreating(true)}>Create an employee</Button> : undefined}
         />
       ) : (
         <>

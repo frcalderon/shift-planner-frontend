@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import { errorMessage } from '../../api/errorMessages'
 import { hasStatus, isApiError } from '../../api/errors'
+import { StoreForbidden } from '../../app/access'
 import { clearLastStoreId, readLastStoreId, saveLastStoreId } from '../../app/lastStore'
 import { employeeColor } from '../../domain/employeeColor'
 import { currentIsoWeek, isoWeeksEqual, type IsoWeek } from '../../domain/isoWeek'
@@ -73,6 +74,9 @@ function WeekPlanner({ storeId, week }: { storeId: string; week: IsoWeek }) {
       />
       {plan.isPending ? (
         <LoadingState label="Loading week…" />
+      ) : hasStatus(error, 403) ? (
+        // A manager opening a store that is not assigned to them. The header (store selector) stays usable.
+        <StoreForbidden />
       ) : plan.isError ? (
         <ErrorState message={errorMessage(error)} onRetry={() => void plan.refetch()} />
       ) : (

@@ -4,3 +4,5 @@ export { AuthUnavailableError, getAccessToken, redirectToLogin, SessionExpiredEr
 export { useCurrentUser } from './useCurrentUser'
 export { UserMenu } from './UserMenu'
 export { APP_ROLES, hasRole, type AppRole, type CurrentUser } from './user'
+export { ACTIONS, can, hasAnyRole, type Action } from './permissions'
+export { useCan, useHasAccess } from './useCan'

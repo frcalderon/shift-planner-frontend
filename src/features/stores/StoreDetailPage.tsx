@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { errorMessage } from '../../api/errorMessages'
 import { hasStatus } from '../../api/errors'
+import { useCan } from '../../auth'
 import { currentIsoWeek } from '../../domain/isoWeek'
 import { Button } from '../../ui/Button'
 import { useConfirm } from '../../ui/confirm'
@@ -20,6 +21,8 @@ export function StoreDetailPage() {
   const confirm = useConfirm()
   const toast = useToast()
   const navigate = useNavigate()
+  const canUpdate = useCan('store.update')
+  const canDelete = useCan('store.delete')
   const [editing, setEditing] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
@@ -79,12 +82,16 @@ export function StoreDetailPage() {
       <div className="flex items-start justify-between gap-4">
         <h1 className="text-xl font-semibold text-slate-800">{data.name}</h1>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-          <Button variant="danger" loading={remove.isPending} onClick={() => void onDelete()}>
-            Delete
-          </Button>
+          {canUpdate && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          )}
+          {canDelete && (
+            <Button variant="danger" loading={remove.isPending} onClick={() => void onDelete()}>
+              Delete
+            </Button>
+          )}
         </div>
       </div>
 
@@ -104,7 +111,7 @@ export function StoreDetailPage() {
         </Link>
       </nav>
 
-      {editing && (
+      {editing && canUpdate && (
         <StoreFormDialog
           store={data}
           onClose={() => setEditing(false)}

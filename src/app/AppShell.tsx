@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
-import { UserMenu } from '../auth'
+import { useCan, UserMenu } from '../auth'
 
 const WEEK_ROUTE = /^\/stores\/[^/]+\/weeks(\/|$)/
 
@@ -9,6 +9,12 @@ const links = [
   { to: '/', label: 'Planner', isActive: (path: string) => path === '/' || WEEK_ROUTE.test(path) },
   { to: '/stores', label: 'Stores', isActive: (path: string) => /^\/stores(\/|$)/.test(path) && !WEEK_ROUTE.test(path) },
   { to: '/employees', label: 'Employees', isActive: (path: string) => /^\/employees(\/|$)/.test(path) },
+  {
+    to: '/managers',
+    label: 'Managers',
+    isActive: (path: string) => /^\/managers(\/|$)/.test(path),
+    adminOnly: true,
+  },
 ]
 
 function linkClass(isActive: boolean) {
@@ -23,6 +29,8 @@ export function AppShell() {
   const [openOn, setOpenOn] = useState<string | null>(null)
   const menuOpen = openOn === pathname
   const toggleRef = useRef<HTMLButtonElement>(null)
+  const canManageManagers = useCan('managers.manage')
+  const visibleLinks = links.filter((link) => !link.adminOnly || canManageManagers)
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -58,7 +66,7 @@ export function AppShell() {
             aria-label="Main"
             className={`${menuOpen ? 'flex' : 'hidden'} w-full flex-col gap-1 md:flex md:w-auto md:flex-row`}
           >
-            {links.map((link) => {
+            {visibleLinks.map((link) => {
               const active = link.isActive(pathname)
               return (
                 <Link
