@@ -61,5 +61,7 @@ const madridFormat = new Intl.DateTimeFormat('en-GB', {
 
 /** "2026-10-22T09:15:30Z" -> "22/10/2026, 11:15" (Europe/Madrid, whatever the browser zone). */
 export function formatMovementDate(iso: string): string {
-  return madridFormat.format(new Date(iso))
+  const date = new Date(iso)
+  // Never let a malformed server value crash the table: show it as is.
+  return Number.isNaN(date.getTime()) ? iso : madridFormat.format(date)
 }

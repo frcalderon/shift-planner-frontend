@@ -73,7 +73,7 @@ export function AdjustBalanceDialog({ employeeId, onClose }: Props) {
             id={reasonId}
             required
             rows={3}
-            maxLength={REASON_MAX + 50}
+            maxLength={REASON_MAX}
             value={reason}
             aria-invalid={reasonError ? true : undefined}
             aria-describedby={reasonError ? `${reasonId}-error` : undefined}

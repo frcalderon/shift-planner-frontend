@@ -66,3 +66,9 @@ describe('formatMovementDate', () => {
     expect(formatMovementDate('2026-01-15T09:15:30Z')).toBe('15/01/2026, 10:15')
   })
 })
+
+describe('formatMovementDate with malformed input', () => {
+  it('returns the raw value instead of throwing', () => {
+    expect(formatMovementDate('not-a-date')).toBe('not-a-date')
+  })
+})
