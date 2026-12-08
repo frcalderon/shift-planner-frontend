@@ -87,6 +87,21 @@ export class TestApi {
     return assignment
   }
 
+  /** Replaces the default weekly hours of a store: Monday to Friday open `opensAt`-`closesAt`, the weekend closed. */
+  async setDefaultHours(storeId: string, opensAt = '09:00', closesAt = '21:00'): Promise<void> {
+    const days = [1, 2, 3, 4, 5, 6, 7].map((dayOfWeek) =>
+      dayOfWeek <= 5
+        ? { dayOfWeek, closed: false, opensAt, closesAt }
+        : { dayOfWeek, closed: true, opensAt: null, closesAt: null },
+    )
+    await this.send('PUT', `stores/${storeId}/default-hours`, { days })
+  }
+
+  /** Creates a shift of an assignment (deleted with its assignment by `cleanup()`). */
+  async createShift(assignmentId: string, dayOfWeek: number, startTime: string, endTime: string): Promise<void> {
+    await this.post('shifts', { assignmentId, dayOfWeek, startTime, endTime })
+  }
+
   /**
    * Safety net for stores created through the UI (not tracked by this helper): deletes the stores with these exact
    * names, if they still exist (the test normally deleted them already). Names are unique per run.
@@ -133,6 +148,13 @@ export class TestApi {
     }
     if (errors.length > 0) {
       throw new Error(`Cleanup failed for ${errors.length} record(s):\n${errors.join('\n')}`)
+    }
+  }
+
+  private async send(method: 'PUT', path: string, data: unknown): Promise<void> {
+    const response = await this.context.fetch(path, { method, data })
+    if (!response.ok()) {
+      throw new Error(`${method} ${path} failed with status ${response.status()}: ${await response.text()}`)
     }
   }
 
