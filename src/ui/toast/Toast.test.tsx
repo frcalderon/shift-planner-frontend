@@ -28,12 +28,14 @@ const setup = (user = userEvent.setup()) => {
 afterEach(() => vi.useRealTimers())
 
 describe('toasts', () => {
-  it('renders inside an aria-live region, with alert for errors and status otherwise', async () => {
+  it('renders in a labelled region (not live itself), with alert for errors and status otherwise', async () => {
     const user = setup()
     await user.click(screen.getByText('success'))
     await user.click(screen.getByText('error'))
     const region = screen.getByRole('region', { name: 'Notifications' })
-    expect(region).toHaveAttribute('aria-live', 'polite')
+    // Only the toasts are live regions: a live region around them would announce every message twice.
+    expect(region).not.toHaveAttribute('aria-live')
+    expect(region.querySelectorAll('[aria-live]')).toHaveLength(0)
     expect(screen.getByRole('status')).toHaveTextContent('Saved')
     expect(screen.getByRole('alert')).toHaveTextContent('Failed')
     expect(region).toContainElement(screen.getByRole('alert'))
@@ -78,6 +80,40 @@ describe('toasts', () => {
     act(() => void vi.advanceTimersByTime(20_000))
     expect(screen.getByText('Saved')).toBeInTheDocument()
     fireEvent.mouseLeave(screen.getByRole('status'))
+    act(() => void vi.advanceTimersByTime(5_000))
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+  })
+
+  it('keeps hover and focus pauses independent', () => {
+    vi.useFakeTimers()
+    setup()
+    act(() => screen.getByText('success').click())
+    const toast = screen.getByRole('status')
+    const dismiss = screen.getByRole('button', { name: 'Dismiss notification' })
+    fireEvent.mouseEnter(toast)
+    act(() => dismiss.focus())
+    // The pointer leaves but focus is still inside: still paused.
+    fireEvent.mouseLeave(toast)
+    act(() => void vi.advanceTimersByTime(20_000))
+    expect(screen.getByText('Saved')).toBeInTheDocument()
+    // Focus leaves too: the timer restarts.
+    act(() => dismiss.blur())
+    act(() => void vi.advanceTimersByTime(5_000))
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+  })
+
+  it('keeps a hover pause when focus leaves', () => {
+    vi.useFakeTimers()
+    setup()
+    act(() => screen.getByText('success').click())
+    const toast = screen.getByRole('status')
+    const dismiss = screen.getByRole('button', { name: 'Dismiss notification' })
+    act(() => dismiss.focus())
+    fireEvent.mouseEnter(toast)
+    act(() => dismiss.blur())
+    act(() => void vi.advanceTimersByTime(20_000))
+    expect(screen.getByText('Saved')).toBeInTheDocument()
+    fireEvent.mouseLeave(toast)
     act(() => void vi.advanceTimersByTime(5_000))
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
   })
