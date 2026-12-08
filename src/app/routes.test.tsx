@@ -46,6 +46,11 @@ describe('routing', () => {
   })
 
   it('navigates with the nav links', async () => {
+    server.use(
+      http.get(`${config.apiBaseUrl}/employees`, () =>
+        HttpResponse.json({ content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } }),
+      ),
+    )
     const user = userEvent.setup()
     renderRoute('/stores')
     await user.click(screen.getByRole('link', { name: 'Employees' }))
@@ -75,10 +80,25 @@ describe('routing', () => {
   it.each([
     ['/stores/s1', 'Downtown'],
     ['/stores/s1/hours', 'Default opening hours of store s1'],
-    ['/employees/e7', 'Employee e7'],
   ])('renders param route %s', async (path, title) => {
     renderRoute(path)
     expect(await heading(title)).toBeInTheDocument()
+  })
+
+  it('renders the employee detail route', async () => {
+    const employee = {
+      id: 'e7',
+      name: 'Ana Lopez',
+      email: 'ana@example.com',
+      defaultContractedHours: 40,
+      currentBalance: 0,
+      version: 0,
+      createdAt: '',
+      updatedAt: '',
+    }
+    server.use(http.get(`${config.apiBaseUrl}/employees/e7`, () => HttpResponse.json(employee)))
+    renderRoute('/employees/e7')
+    expect(await heading('Ana Lopez')).toBeInTheDocument()
   })
 
   it('mounts the local planner under the week route and remembers the store', async () => {
