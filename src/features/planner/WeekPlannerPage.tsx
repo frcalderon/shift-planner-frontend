@@ -3,7 +3,6 @@ import { Link, Navigate } from 'react-router'
 import { errorMessage } from '../../api/errorMessages'
 import { hasStatus, isApiError } from '../../api/errors'
 import { clearLastStoreId, readLastStoreId, saveLastStoreId } from '../../app/lastStore'
-import { WeekGrid } from '../../components/WeekGrid'
 import { employeeColor } from '../../domain/employeeColor'
 import { currentIsoWeek, isoWeeksEqual, type IsoWeek } from '../../domain/isoWeek'
 import { isClosedAllWeek, type WeekPlan } from '../../domain/weekPlan'
@@ -15,6 +14,7 @@ import { WeekScheduleControls } from '../schedule/WeekScheduleControls'
 import { AssignmentList } from './AssignmentList'
 import { useAssignmentControls } from './assignments/useAssignmentControls'
 import { useWeekParams, weekPath } from './useWeekParams'
+import { EditableWeekGrid } from './shifts/EditableWeekGrid'
 import { useWeekPlan } from './useWeekPlan'
 import { WeekHeader } from './WeekHeader'
 
@@ -85,7 +85,7 @@ function isInvalidWeek(error: { code?: string; errors?: { code: string }[] }): b
   return error.code === 'InvalidIsoWeek' || (error.errors?.some((e) => e.code === 'InvalidIsoWeek') ?? false)
 }
 
-/** Assignments are managed here (#15); editing shifts (#16) plugs into the grid intents. */
+/** Assignments are managed here (#15); shifts are edited on the grid through the shifts API (#16). */
 export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignClick?: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -141,7 +141,7 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
           }
         />
       ) : (
-        <WeekGrid schedule={plan.schedule} shifts={plan.shifts} lanes={lanes} activeAssignmentId={activeId} readOnly />
+        <EditableWeekGrid plan={plan} lanes={lanes} activeAssignmentId={activeId} />
       )}
     </div>
   )

@@ -50,7 +50,7 @@ export function ShiftBlock({
     <div
       className={`absolute flex touch-none flex-col overflow-hidden rounded-md px-1.5 py-1 text-white shadow-sm select-none ${
         interactive ? 'cursor-move' : ''
-      } ${dimmed || pending ? 'opacity-40' : ''}`}
+      } ${dimmed ? 'opacity-40' : ''} ${pending ? 'animate-pulse opacity-60' : ''}`}
       style={{
         top,
         height,
@@ -64,7 +64,7 @@ export function ShiftBlock({
     >
       {interactive && (
         <div
-          className="absolute inset-x-0 top-0 h-2 cursor-ns-resize"
+          className="absolute inset-x-0 top-0 h-2 cursor-ns-resize pointer-coarse:h-4"
           data-drag-role="resize-start"
           data-shift-id={shift.id}
         />
@@ -99,7 +99,7 @@ export function ShiftBlock({
 
       {interactive && (
         <div
-          className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize"
+          className="absolute inset-x-0 bottom-0 h-2 cursor-ns-resize pointer-coarse:h-4"
           data-drag-role="resize-end"
           data-shift-id={shift.id}
         />
