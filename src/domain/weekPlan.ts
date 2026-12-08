@@ -16,6 +16,7 @@ export type PlannerAssignment = {
   employeeName: string
   contractedHours: Hours
   version: number
+  changedSincePublication: boolean
   server: AssignmentServerStats
 }
 
@@ -41,6 +42,12 @@ export type WeekPlan = {
   closed: boolean
   closedAt: string | null
   closedBy: string | null
+  published: boolean
+  publishedAt: string | null
+  publishedBy: string | null
+  changedSincePublication: boolean
+  /** Employees that were in the published plan and are no longer assigned. */
+  removedEmployees: { employeeId: string; employeeName: string }[]
 }
 
 /** Shifts of one assignment on one day. */

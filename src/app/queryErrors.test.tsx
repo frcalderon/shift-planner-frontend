@@ -126,7 +126,7 @@ describe('server errors in forms', () => {
     expect(consoleError).toHaveBeenCalled()
   })
 
-  it('shows "not allowed" on 403', async () => {
+  it('shows the permission message on 403', async () => {
     server.use(
       http.get(url('/stores/s1'), () => HttpResponse.json({ id: 's1', name: 'Downtown', version: 1 })),
       http.put(url('/stores/s1'), () => problem({ status: 403 }, 403)),
@@ -134,13 +134,13 @@ describe('server errors in forms', () => {
     const user = userEvent.setup()
     renderForm()
     await user.click(await screen.findByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('You are not allowed to do that.')
+    expect(await screen.findByRole('alert')).toHaveTextContent("You don't have permission to do this.")
   })
 
   it('toasts a failed query once per message', async () => {
     server.use(http.get(url('/stores/s1'), () => problem({ status: 403 }, 403)))
     renderForm()
-    expect(await screen.findByRole('alert')).toHaveTextContent('You are not allowed to do that.')
+    expect(await screen.findByRole('alert')).toHaveTextContent("You don't have permission to do this.")
   })
 
   it('does not toast when the mutation is silent', async () => {

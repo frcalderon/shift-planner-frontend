@@ -24,6 +24,10 @@ tags:
     description: Shifts of an assignment (a day of the week with a start and end time)
   - name: Weeks
     description: Whole week of a store (schedule, assignments, shifts and hour totals) in one call, and its closure
+  - name: Managers
+    description: >-
+      Managers (Keycloak users with the realm role `MANAGER`) and the stores they can work with. ADMIN only.
+      A manager sees and edits only the data of the stores assigned here.
 security:
   - bearerAuth: []
 paths:
@@ -49,6 +53,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -78,6 +84,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{id}:
@@ -103,6 +111,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -144,6 +154,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -170,6 +182,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees:
@@ -194,6 +208,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -228,6 +244,8 @@ paths:
           $ref: '#/components/responses/EmployeeEmailTaken'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{id}:
@@ -253,6 +271,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -297,6 +317,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -324,6 +346,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/default-hours:
@@ -351,6 +375,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -362,6 +388,8 @@ paths:
         exactly 7 different ones (`dayOfWeek` 1 = Monday ... 7 = Sunday). An open day (`closed: false`) needs `opensAt` and
         `closesAt` as `HH:mm` on a 15-minute grid with `opensAt` before `closesAt` (latest closing time is `23:45`);
         a closed day (`closed: true`) must not carry hours. The response lists the days from Monday to Sunday.
+        The change is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when it leaves shifts outside the new hours in the
+        current ISO week or later ones; weeks with their own override and closed weeks are not checked.
       requestBody:
         required: true
         content:
@@ -385,8 +413,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ScheduleConflictsWithShifts'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/schedules/{year}/{week}:
@@ -416,6 +448,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -425,6 +459,8 @@ paths:
       description: >-
         Creates or replaces the 7 days of the override for the ISO week (`year` is the ISO week-based year; week 53 only exists in
         long years). Same rules and last-write-wins semantics as the default hours. Deleting the override restores the default hours.
+        A closed week is rejected with 409 `WEEK_CLOSED` (checked first); new hours that leave shifts of the week outside them
+        are rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS`.
       requestBody:
         required: true
         content:
@@ -449,9 +485,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/WeekClosed'
+          $ref: '#/components/responses/WeekScheduleConflict'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -459,7 +497,9 @@ paths:
       operationId: deleteWeekSchedule
       summary: Delete the opening hours override of a week
       description: >-
-        404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override.
+        404 when the week has no override. A closed week returns 409 `WEEK_CLOSED` even if it has no override (checked first).
+        Removing the override is rejected with 409 `SCHEDULE_CONFLICTS_WITH_SHIFTS` when the default hours would leave shifts of the
+        week outside them.
       responses:
         '204':
           description: Override deleted
@@ -468,9 +508,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          $ref: '#/components/responses/WeekClosed'
+          $ref: '#/components/responses/WeekScheduleConflict'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/effective-schedule:
@@ -501,6 +543,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}:
@@ -536,6 +580,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/close:
@@ -593,6 +639,72 @@ paths:
                   $ref: '#/components/examples/WeekAlreadyClosedProblem'
                 notEnded:
                   $ref: '#/components/examples/WeekNotEndedProblem'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /stores/{storeId}/weeks/{year}/{week}/publish:
+    parameters:
+      - $ref: '#/components/parameters/StoreIdPath'
+      - $ref: '#/components/parameters/IsoYear'
+      - $ref: '#/components/parameters/IsoWeekNumber'
+    post:
+      tags: [Weeks]
+      operationId: publishWeek
+      summary: Publish a planned week of a store
+      description: >-
+        Stores what is planned for the week as the published state (one snapshot per employee: contracted hours and
+        shifts) and notifies the affected employees by email after the commit (asynchronous, best effort). The first
+        publication notifies every assigned employee; publishing again notifies only employees that were added, whose
+        shifts or contracted hours changed since the last publication, or that were removed from the week (the
+        previous snapshot is replaced). Publishing without changes answers 201 with an empty `notifiedEmployeeIds` and
+        sends nothing. Errors, in order: 400 invalid week, 404 unknown store (403 for a manager of another store), 409
+        `WEEK_CLOSED`, 409 `WEEK_ALREADY_ENDED` (the Sunday has passed in the application time zone) and 409
+        `WEEK_WITHOUT_ASSIGNMENTS` (only when the week was never published). `publishedBy` is the authenticated user.
+        Concurrent publications of the same week are serialized.
+      responses:
+        '201':
+          description: Week published
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeekPublicationResponse'
+              examples:
+                publication:
+                  $ref: '#/components/examples/WeekPublicationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The week is closed (`WEEK_CLOSED`), has already ended (`WEEK_ALREADY_ENDED`) or has no assignments
+            (`WEEK_WITHOUT_ASSIGNMENTS`); all carry `storeId`, `year` and `week`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                closed:
+                  $ref: '#/components/examples/WeekClosedProblem'
+                alreadyEnded:
+                  $ref: '#/components/examples/WeekAlreadyEndedProblem'
+                withoutAssignments:
+                  $ref: '#/components/examples/WeekWithoutAssignmentsProblem'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessProblemDetail'
+              examples:
+                closed:
+                  $ref: '#/components/examples/WeekClosedProblem'
+                alreadyEnded:
+                  $ref: '#/components/examples/WeekAlreadyEndedProblem'
+                withoutAssignments:
+                  $ref: '#/components/examples/WeekWithoutAssignmentsProblem'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/adjustments:
@@ -640,6 +752,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /stores/{storeId}/weeks/{year}/{week}/assignments:
@@ -670,6 +784,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     post:
@@ -707,6 +823,8 @@ paths:
           $ref: '#/components/responses/EmployeeAlreadyAssigned'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{id}:
@@ -752,6 +870,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -778,6 +898,8 @@ paths:
           $ref: '#/components/responses/PreconditionRequired'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /employees/{employeeId}/balance/movements:
@@ -840,6 +962,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{assignmentId}/shifts:
@@ -866,6 +990,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /shifts:
@@ -905,6 +1031,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/ShiftRuleViolation'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /shifts/{id}:
@@ -930,6 +1058,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     put:
@@ -974,6 +1104,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -998,6 +1130,8 @@ paths:
           $ref: '#/components/responses/PreconditionFailed'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
   /assignments/{assignmentId}/hours:
@@ -1027,10 +1161,98 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /managers:
+    get:
+      tags: [Managers]
+      operationId: listManagers
+      summary: List the managers (users with the MANAGER role in Keycloak), ordered by username
+      description: Read from Keycloak on every call; answers 503 when Keycloak cannot be reached.
+      responses:
+        '200':
+          description: Managers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagerResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /managers/{managerId}/stores:
+    parameters:
+      - $ref: '#/components/parameters/ManagerId'
+    get:
+      tags: [Managers]
+      operationId: getManagerStores
+      summary: Stores assigned to a manager
+      description: Does not consult Keycloak, so it also answers for ids of managers that no longer exist there.
+      responses:
+        '200':
+          description: Assigned stores
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerStoresResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags: [Managers]
+      operationId: replaceManagerStores
+      summary: Replace the stores assigned to a manager
+      description: >-
+        Idempotent: the given set becomes the manager's stores (an empty list removes all of them). `404` when the id
+        is not a user with the MANAGER role in Keycloak or when some store does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ManagerStoresRequest'
+      responses:
+        '200':
+          description: Assigned stores after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerStoresResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 components:
   parameters:
+    ManagerId:
+      name: managerId
+      in: path
+      required: true
+      description: Keycloak id of the manager (the `sub` of their tokens)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        example: 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
     IfMatch:
       name: If-Match
       in: header
@@ -1152,6 +1374,12 @@ components:
       description: >-
         Access token issued by Keycloak (realm `shift-planner`) for the audience `shift-planner-api`.
   responses:
+    ServiceUnavailable:
+      description: The identity provider (Keycloak) cannot be reached; the rest of the API is unaffected
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
     BadRequest:
       description: >-
         Invalid request; validation errors include the detail per field. Also returned for a malformed body,
@@ -1264,6 +1492,44 @@ components:
           examples:
             weekClosed:
               $ref: '#/components/examples/WeekClosedProblem'
+    ScheduleConflictsWithShifts:
+      description: >-
+        The new opening hours leave existing shifts outside them; `code` is `SCHEDULE_CONFLICTS_WITH_SHIFTS` and the member
+        `shiftIds` lists the shifts (UUIDs) that would no longer fit
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+    WeekScheduleConflict:
+      description: >-
+        `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `SCHEDULE_CONFLICTS_WITH_SHIFTS`
+        (the hours that would apply to the week leave existing shifts outside them; member `shiftIds`)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BusinessProblemDetail'
+          examples:
+            weekClosed:
+              $ref: '#/components/examples/WeekClosedProblem'
+            conflicts:
+              $ref: '#/components/examples/ScheduleConflictsWithShiftsProblem'
     EmployeeAlreadyAssigned:
       description: >-
         `code` is `WEEK_CLOSED` (checked first; members `storeId`, `year` and `week`) or `EMPLOYEE_ALREADY_ASSIGNED` (the employee is already assigned to the store for that ISO week; member `employeeId`)
@@ -1335,6 +1601,18 @@ components:
           examples:
             unauthorized:
               $ref: '#/components/examples/UnauthorizedProblem'
+    Forbidden:
+      description: >-
+        The token is valid but the user lacks the required role: `ADMIN` or `MANAGER` for every operation, and
+        `ADMIN` only for creating, updating and deleting stores and employees, closing a week and creating balance
+        adjustments. A MANAGER also gets 403 on any data of a store that is not assigned to them (see `/managers/{managerId}/stores`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          examples:
+            forbidden:
+              $ref: '#/components/examples/ForbiddenProblem'
     InternalServerError:
       description: Unexpected error; the body never includes internal details
       content:
@@ -1351,6 +1629,51 @@ components:
             unexpected:
               $ref: '#/components/examples/InternalServerErrorProblem'
   schemas:
+    ManagerResponse:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          description: Keycloak user id (the `sub` claim of the manager's tokens)
+          example: 3f6a2c0e-8b1d-4c57-9f0a-1d2e3f4a5b6c
+        username:
+          type: string
+          example: manager
+        firstName:
+          type: string
+          nullable: true
+          example: Marta
+        lastName:
+          type: string
+          nullable: true
+          example: Gómez
+        email:
+          type: string
+          nullable: true
+          example: marta@example.com
+    ManagerStoresRequest:
+      type: object
+      required: [storeIds]
+      properties:
+        storeIds:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: uuid
+          description: Replaces the whole set; duplicates are ignored
+    ManagerStoresResponse:
+      type: object
+      required: [managerId, storeIds]
+      properties:
+        managerId:
+          type: string
+        storeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
     StoreRequest:
       type: object
       required: [name]
@@ -1988,7 +2311,7 @@ components:
           example: -8.50
     WeekAssignmentOverview:
       type: object
-      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, shifts]
+      required: [id, employeeId, employeeName, contractedHours, plannedHours, difference, daysWorked, daysOff, version, changedSincePublication, shifts]
       properties:
         id:
           type: string
@@ -2028,14 +2351,29 @@ components:
           format: int64
           description: Send it in `If-Match` to update or delete the assignment
           example: 0
+        changedSincePublication:
+          type: boolean
+          description: Whether the assignment is new or its shifts or contracted hours differ from the last publication; `false` while the week has never been published
+          example: false
         shifts:
           type: array
           description: Ordered by day of week and start time
           items:
             $ref: '#/components/schemas/ShiftResponse'
+    RemovedEmployee:
+      type: object
+      required: [employeeId, employeeName]
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+          example: 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a99
+        employeeName:
+          type: string
+          example: Marta Gil
     WeekOverviewResponse:
       type: object
-      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy]
+      required: [storeId, year, week, startDate, endDate, schedule, assignments, totals, closed, closedAt, closedBy, published, publishedAt, publishedBy, changedSincePublication, removedEmployees]
       properties:
         storeId:
           type: string
@@ -2081,6 +2419,28 @@ components:
           type: string
           nullable: true
           description: Who closed the week; `null` while it is open
+        published:
+          type: boolean
+          description: Whether the week has been published
+          example: false
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the week was last published; `null` while it has never been published
+        publishedBy:
+          type: string
+          nullable: true
+          description: Who last published the week; `null` while it has never been published
+        changedSincePublication:
+          type: boolean
+          description: Whether the plan differs from the last publication (an assignment is new or changed, or an employee was removed); `false` while the week has never been published
+          example: false
+        removedEmployees:
+          type: array
+          description: Employees in the last publication that no longer have an assignment this week; empty when none
+          items:
+            $ref: '#/components/schemas/RemovedEmployee'
     WeekClosureResponse:
       type: object
       required: [storeId, year, week, closedAt, closedBy, movements]
@@ -2110,6 +2470,38 @@ components:
           description: One `WEEK_CLOSURE` movement per assignment whose difference is not zero (empty when every assignment matches)
           items:
             $ref: '#/components/schemas/BalanceMovementResponse'
+    WeekPublicationResponse:
+      type: object
+      required: [storeId, year, week, publishedAt, publishedBy, notifiedEmployeeIds]
+      properties:
+        storeId:
+          type: string
+          format: uuid
+          example: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year:
+          type: integer
+          format: int32
+          example: 2026
+        week:
+          type: integer
+          format: int32
+          example: 50
+        publishedAt:
+          type: string
+          format: date-time
+          example: '2026-12-07T09:00:00.123456Z'
+        publishedBy:
+          type: string
+          description: Username of the authenticated user that published the week
+          example: admin
+        notifiedEmployeeIds:
+          type: array
+          description: >-
+            Employees an email is attempted for (delivery is best effort); empty when nothing changed since the last
+            publication
+          items:
+            type: string
+            format: uuid
   examples:
     StoreRequest:
       summary: Store data
@@ -2347,6 +2739,18 @@ components:
         instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
         code: STORE_HAS_ASSIGNMENTS
         id: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+    ScheduleConflictsWithShiftsProblem:
+      summary: The new hours leave shifts outside them
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The opening hours leave existing shifts outside of them
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/default-hours
+        code: SCHEDULE_CONFLICTS_WITH_SHIFTS
+        shiftIds:
+          - 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
+          - 0198f2e1-6a10-7b5e-8c21-4d7f3e9a0b12
     StoreClosedProblem:
       summary: The store is closed that day
       value:
@@ -2398,6 +2802,14 @@ components:
         title: Unauthorized
         status: 401
         detail: Authentication is required to access this resource.
+        instance: /api/v1/stores
+    ForbiddenProblem:
+      summary: Missing role
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        detail: You do not have permission to access this resource.
         instance: /api/v1/stores
     InternalServerErrorProblem:
       summary: Unexpected error
@@ -2566,6 +2978,7 @@ components:
             daysWorked: 1
             daysOff: 6
             version: 0
+            changedSincePublication: false
             shifts:
               - id: 0198f2f3-8e4a-7b15-a3d9-6c0b1e2f7a85
                 assignmentId: 0198f2e1-5d3b-7a42-b6c8-2f9e0a7d1c34
@@ -2602,6 +3015,11 @@ components:
         closed: false
         closedAt: null
         closedBy: null
+        published: true
+        publishedAt: '2026-10-15T09:00:00.123456Z'
+        publishedBy: admin
+        changedSincePublication: false
+        removedEmployees: []
     WeekClosureResponse:
       summary: Week 43 of 2026 closed with one surplus movement
       value:
@@ -2621,6 +3039,41 @@ components:
             storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
             createdAt: '2026-10-26T08:00:00.123456Z'
             createdBy: admin
+    WeekPublicationResponse:
+      summary: Week 50 of 2026 published, two employees notified
+      value:
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 50
+        publishedAt: '2026-12-07T09:00:00.123456Z'
+        publishedBy: admin
+        notifiedEmployeeIds:
+          - 0198f2d0-3a5c-7e21-8f64-1b7c9d2e4a53
+          - 0198f2d0-5b8d-7f32-9a75-2c8dae3f5b64
+    WeekAlreadyEndedProblem:
+      summary: The week has already ended
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has already ended and cannot be published
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/43/publish
+        code: WEEK_ALREADY_ENDED
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 43
+    WeekWithoutAssignmentsProblem:
+      summary: The week has no assignments to publish
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The week has no assignments to publish
+        instance: /api/v1/stores/0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70/weeks/2026/50/publish
+        code: WEEK_WITHOUT_ASSIGNMENTS
+        storeId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        year: 2026
+        week: 50
     WeekAlreadyClosedProblem:
       summary: The week is already closed
       value:
