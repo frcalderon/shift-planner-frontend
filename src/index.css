@@ -1,1 +1,9 @@
 @import 'tailwindcss';
+
+/* Visible keyboard focus everywhere; components with their own focus-visible utilities override it. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #0f172a;
+    outline-offset: 2px;
+  }
+}
