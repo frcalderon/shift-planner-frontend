@@ -15,13 +15,9 @@ function Placeholder({ title, children }: { title: string; children?: React.Reac
   )
 }
 
-export function StoresPage() {
-  return <Placeholder title="Stores" />
-}
-
-export function StoreDetailPage() {
+export function StoreHoursPage() {
   const { storeId } = useParams()
-  return <Placeholder title={`Store ${storeId}`} />
+  return <Placeholder title={`Default opening hours of store ${storeId}`} />
 }
 
 export function EmployeesPage() {

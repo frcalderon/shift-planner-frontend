@@ -12,6 +12,7 @@ export type BalanceMovementFilters = {
 
 export const queryKeys = {
   stores: ['stores'] as const,
+  storesPage: (page: number, size: number) => ['stores', 'page', page, size] as const,
   store: (storeId: string) => ['stores', storeId] as const,
   defaultHours: (storeId: string) => ['stores', storeId, 'default-hours'] as const,
   effectiveSchedule: (storeId: string, year: number, week: number) =>
