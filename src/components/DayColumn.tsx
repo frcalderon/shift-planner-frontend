@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import type { DayOfWeek, DayHours, Worker, Shift } from '../domain/types'
-import { useAppState } from '../state/context'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import type { DayOfWeek, DayHours, Shift } from '../domain/types'
+import { DAY_NAME } from '../domain/types'
 import { calculateShiftLayout } from '../domain/shiftLayout'
+import type { DragPreview, EditIntent, GridLane } from './gridTypes'
 import { ShiftBlock } from './ShiftBlock'
 
 type DragBase = {
   previewStart: number
   previewEnd: number
+  /** Assignment the dragged range belongs to (the active one when creating). */
+  assignmentId: string
 }
 
 type Drag =
@@ -36,12 +39,20 @@ type Props = {
   day: DayOfWeek
   hours: DayHours
   shifts: Shift[]
-  workers: Worker[]
-  activeWorkerId: string
+  lanes: GridLane[]
+  /** Painting on the background creates shifts for this assignment; none disables creation. */
+  activeAssignmentId: string | null
   minOpen: number
   step: number
   cellHeight: number
   rows: number
+  /** No pointer interaction at all (also when `onIntent` is missing). */
+  readOnly?: boolean
+  pendingShiftIds?: ReadonlySet<string>
+  onIntent?: (intent: EditIntent) => void
+  onPreviewChange?: (preview: DragPreview) => void
+  /** False turns the preview red and cancels the drop. */
+  validatePreview?: (preview: NonNullable<DragPreview>) => boolean
 }
 
 /** Row (cell index) corresponding to a pixel offset. */
@@ -58,20 +69,52 @@ export function DayColumn({
   day,
   hours,
   shifts,
-  workers,
-  activeWorkerId,
+  lanes,
+  activeAssignmentId,
   minOpen,
   step,
   cellHeight,
   rows,
+  readOnly = false,
+  pendingShiftIds,
+  onIntent,
+  onPreviewChange,
+  validatePreview,
 }: Props) {
-  const { dispatch } = useAppState()
   const [drag, setDrag] = useState<Drag | null>(null)
+  const locked = readOnly || !onIntent
 
-  const workersById = useMemo(
-    () => new Map(workers.map((worker) => [worker.id, worker])),
-    [workers],
+  const lanesById = useMemo(
+    () => new Map(lanes.map((lane) => [lane.assignmentId, lane])),
+    [lanes],
   )
+
+  const preview: DragPreview = drag
+    ? {
+        assignmentId: drag.assignmentId,
+        day,
+        shiftId: drag.mode === 'create' ? undefined : drag.shiftId,
+        range: { start: drag.previewStart, end: drag.previewEnd },
+      }
+    : null
+  const previewKey = preview
+    ? `${preview.assignmentId}|${preview.shiftId ?? ''}|${preview.range.start}|${preview.range.end}`
+    : null
+  const previewValid = !preview || !validatePreview || validatePreview(preview)
+
+  // Report the preview only when its range changes, and `null` once the drag ends (drop, Escape or cancel).
+  const onPreviewChangeRef = useRef(onPreviewChange)
+  const previewRef = useRef(preview)
+  const reporting = useRef(false)
+  useEffect(() => {
+    onPreviewChangeRef.current = onPreviewChange
+    previewRef.current = preview
+  })
+  useEffect(() => {
+    if (previewKey === null && !reporting.current) return
+    reporting.current = previewKey !== null
+    onPreviewChangeRef.current?.(previewRef.current)
+  }, [previewKey])
 
   const shiftLayout = useMemo(
     () => calculateShiftLayout(shifts),
@@ -94,14 +137,17 @@ export function DayColumn({
   }, [drag])
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (locked) return
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-drag-role]')
+    // A shift without handles (saving) is not empty background: painting must not start under it.
+    if (!target && (event.target as HTMLElement).closest('[data-shift-id]')) return
     const y = event.clientY - event.currentTarget.getBoundingClientRect().top
 
     if (target) {
       const shiftId = target.dataset.shiftId as string
       const shift = shifts.find((s) => s.id === shiftId)
 
-      if (!shift) return
+      if (!shift || pendingShiftIds?.has(shiftId)) return
 
       event.currentTarget.setPointerCapture(event.pointerId)
 
@@ -109,6 +155,7 @@ export function DayColumn({
         case 'move':
           setDrag({
             mode: 'move',
+            assignmentId: shift.assignmentId,
             shiftId,
             duration: shift.end - shift.start,
             originalStart: shift.start,
@@ -121,6 +168,7 @@ export function DayColumn({
         case 'resize-start':
           setDrag({
             mode: 'resizeStart',
+            assignmentId: shift.assignmentId,
             shiftId,
             opposite: shift.end,
             previewStart: shift.start,
@@ -131,6 +179,7 @@ export function DayColumn({
         case 'resize-end':
           setDrag({
             mode: 'resizeEnd',
+            assignmentId: shift.assignmentId,
             shiftId,
             opposite: shift.start,
             previewStart: shift.start,
@@ -142,8 +191,8 @@ export function DayColumn({
       return
     }
 
-    // Empty background: creates a shift for the selected worker.
-    if (hours.closed) return
+    // Empty background: creates a shift for the active assignment.
+    if (hours.closed || !activeAssignmentId) return
 
     const minute = minuteFromIndex(
       cellIndex(y, cellHeight),
@@ -157,6 +206,7 @@ export function DayColumn({
 
     setDrag({
       mode: 'create',
+      assignmentId: activeAssignmentId,
       anchor: minute,
       previewStart: minute,
       previewEnd: minute + step,
@@ -258,34 +308,17 @@ export function DayColumn({
 
   function handlePointerUp() {
     if (!drag) return
+    const range = { start: drag.previewStart, end: drag.previewEnd }
 
-    if (drag.mode === 'create') {
-      dispatch({
-        type: 'ADD_SHIFT',
-        assignmentId: activeWorkerId,
-        day,
-        start: drag.previewStart,
-        end: drag.previewEnd,
-      })
-    } else if (drag.mode === 'move') {
-      const didMove =
-        drag.previewStart !== drag.originalStart
-
-      if (didMove) {
-        dispatch({
-          type: 'MOVE_SHIFT',
-          id: drag.shiftId,
-          start: drag.previewStart,
-          end: drag.previewEnd,
-        })
+    if (previewValid) {
+      if (drag.mode === 'create') {
+        onIntent?.({ kind: 'create', assignmentId: drag.assignmentId, day, range })
+      } else if (drag.mode === 'move') {
+        // A move that did not change the start is not an edit.
+        if (drag.previewStart !== drag.originalStart) onIntent?.({ kind: 'update', shiftId: drag.shiftId, range })
+      } else {
+        onIntent?.({ kind: 'update', shiftId: drag.shiftId, range })
       }
-    } else {
-      dispatch({
-        type: 'RESIZE_SHIFT',
-        id: drag.shiftId,
-        start: drag.previewStart,
-        end: drag.previewEnd,
-      })
     }
 
     setDrag(null)
@@ -299,6 +332,10 @@ export function DayColumn({
   return (
     <div
       className="relative touch-none select-none"
+      role="group"
+      aria-label={DAY_NAME[day]}
+      aria-disabled={hours.closed || undefined}
+      data-closed={hours.closed || undefined}
       style={{ height: rows * cellHeight }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -343,16 +380,16 @@ export function DayColumn({
       {shiftLayout
         .filter(({ shift }) => shift.id !== draggedId)
         .map(({ shift, left, width }) => {
-          const worker = workersById.get(shift.assignmentId)
+          const lane = lanesById.get(shift.assignmentId)
 
-          if (!worker) return null
+          if (!lane) return null
 
           return (
             <ShiftBlock
               key={shift.id}
               shift={shift}
-              color={worker.color}
-              workerName={worker.name}
+              color={lane.color}
+              workerName={lane.name}
               top={
                 ((shift.start - minOpen) / step) *
                 cellHeight
@@ -363,13 +400,20 @@ export function DayColumn({
               }
               left={left}
               width={width}
+              readOnly={locked}
+              pending={pendingShiftIds?.has(shift.id) ?? false}
+              onDelete={
+                onIntent ? (target) => onIntent({ kind: 'delete', shiftId: target.id }) : undefined
+              }
             />
           )
         })}
 
       {drag && (
         <div
-          className="pointer-events-none absolute inset-x-0.5 rounded-md border-2 border-dashed border-sky-500 bg-sky-200/60"
+          className={`pointer-events-none absolute inset-x-0.5 rounded-md border-2 border-dashed ${
+            previewValid ? 'border-sky-500 bg-sky-200/60' : 'border-red-500 bg-red-200/60'
+          }`}
           style={{
             top:
               ((drag.previewStart - minOpen) /

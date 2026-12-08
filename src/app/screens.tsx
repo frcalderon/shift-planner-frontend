@@ -1,8 +1,6 @@
-import { Link, Navigate, useParams } from 'react-router'
-import { useEffect } from 'react'
-import { LocalPlanner } from './LocalPlanner'
+import { Link, Navigate } from 'react-router'
 import { currentIsoWeek } from '../domain/isoWeek'
-import { readLastStoreId, saveLastStoreId } from './lastStore'
+import { readLastStoreId } from './lastStore'
 
 // Placeholder screens; the real ones arrive with the stores/employees/planner issues.
 
@@ -12,21 +10,6 @@ function Placeholder({ title, children }: { title: string; children?: React.Reac
       <h1 className="text-xl font-semibold text-slate-800">{title}</h1>
       {children}
     </section>
-  )
-}
-
-export function WeekPlannerPage() {
-  const { storeId, year, week } = useParams()
-  useEffect(() => {
-    if (storeId) saveLastStoreId(storeId)
-  }, [storeId])
-  return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-semibold text-slate-800">
-        Store {storeId} - {year}-W{week}
-      </h1>
-      <LocalPlanner />
-    </div>
   )
 }
 

@@ -15,3 +15,12 @@ export function saveLastStoreId(storeId: string): void {
     // Storage unavailable (private mode, quota): the redirect just falls back to /stores.
   }
 }
+
+/** Forgets the remembered store (it no longer exists), so `/` stops redirecting to it. */
+export function clearLastStoreId(): void {
+  try {
+    localStorage.removeItem(LAST_STORE_KEY)
+  } catch {
+    // Storage unavailable: nothing to clear.
+  }
+}

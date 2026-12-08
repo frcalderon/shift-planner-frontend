@@ -4,6 +4,7 @@ import {
   currentIsoWeek,
   dateOf,
   formatIsoWeek,
+  formatWeekLabel,
   isValidIsoWeek,
   isoDayOfWeek,
   isoWeekOf,
@@ -174,5 +175,20 @@ describe('compare, equality and formatting', () => {
     expect(formatIsoWeek(w(2026, 5))).toBe('2026-W05')
     expect(toIsoDate(d(2026, 12, 7))).toBe('2026-12-07')
     expect(toIsoDate(d(1, 1, 1))).toBe('0001-01-01')
+  })
+})
+
+describe('formatWeekLabel', () => {
+  it('formats a week inside one month', () => {
+    expect(formatWeekLabel(w(2026, 50))).toBe('2026-W50 · 7–13 Dec 2026')
+  })
+
+  it('shows both months when the week crosses a month', () => {
+    expect(formatWeekLabel(w(2026, 44))).toBe('2026-W44 · 26 Oct–1 Nov 2026')
+  })
+
+  it('shows both years when the week crosses a year', () => {
+    expect(formatWeekLabel(w(2026, 53))).toBe('2026-W53 · 28 Dec 2026–3 Jan 2027')
+    expect(formatWeekLabel(w(2025, 1))).toBe('2025-W01 · 30 Dec 2024–5 Jan 2025')
   })
 })

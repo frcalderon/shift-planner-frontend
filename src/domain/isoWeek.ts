@@ -112,6 +112,27 @@ export function formatIsoWeek(w: IsoWeek): string {
   return `${String(w.year).padStart(4, '0')}-W${String(w.week).padStart(2, '0')}`
 }
 
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/**
+ * Header label of a week: "2026-W50 · 7–13 Dec 2026". Weeks that cross a month show both months
+ * ("26 Oct–1 Nov 2026") and weeks that cross a year show both years ("28 Dec 2026–3 Jan 2027").
+ */
+export function formatWeekLabel(w: IsoWeek): string {
+  const start = mondayOf(w)
+  const end = sundayOf(w)
+  const month = (date: CalendarDate) => MONTH_ABBR[date.month - 1]
+  let range: string
+  if (start.year !== end.year) {
+    range = `${start.day} ${month(start)} ${start.year}–${end.day} ${month(end)} ${end.year}`
+  } else if (start.month !== end.month) {
+    range = `${start.day} ${month(start)}–${end.day} ${month(end)} ${end.year}`
+  } else {
+    range = `${start.day}–${end.day} ${month(end)} ${end.year}`
+  }
+  return `${formatIsoWeek(w)} · ${range}`
+}
+
 /** { 2026, 12, 7 } -> "2026-12-07" */
 export function toIsoDate(d: CalendarDate): string {
   return `${String(d.year).padStart(4, '0')}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`

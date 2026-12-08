@@ -1,11 +1,12 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { EmployeeDetailPage } from '../features/employees/EmployeeDetailPage'
 import { EmployeesPage } from '../features/employees/EmployeesListPage'
+import { WeekPlannerPage } from '../features/planner/WeekPlannerPage'
 import { StoreDefaultHoursPage } from '../features/schedule/StoreDefaultHoursPage'
 import { StoreDetailPage } from '../features/stores/StoreDetailPage'
 import { StoresPage } from '../features/stores/StoresListPage'
 import { AppShell } from './AppShell'
-import { HomeRedirect, NotFoundPage, WeekPlannerPage } from './screens'
+import { HomeRedirect, NotFoundPage } from './screens'
 
 export const routes: RouteObject[] = [
   {

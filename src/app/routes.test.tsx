@@ -1,11 +1,14 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '../config'
 import { server } from '../test/server'
 import { renderRoute, withAuth } from '../test/render'
-import { currentIsoWeek } from '../domain/isoWeek'
+import { currentIsoWeek, formatWeekLabel } from '../domain/isoWeek'
+import { FakeWeekDb } from '../features/planner/test/fakeWeekDb'
+import { makeStore } from '../features/planner/test/fixtures'
+import { overviewHandlers } from '../features/planner/test/overviewHandlers'
 import { LAST_STORE_KEY } from './lastStore'
 
 // The shared `api` asks Keycloak for a token: answer with a fake one.
@@ -72,9 +75,10 @@ describe('routing', () => {
 
   it('redirects / to the planner of the last store and current ISO week', async () => {
     localStorage.setItem(LAST_STORE_KEY, 'abc')
-    const { year, week } = currentIsoWeek()
+    server.use(...overviewHandlers(new FakeWeekDb([makeStore({ id: 'abc' })])))
+    const current = currentIsoWeek()
     renderRoute('/')
-    expect(await heading(`Store abc - ${year}-W${week}`)).toBeInTheDocument()
+    expect(await heading(formatWeekLabel(current))).toBeInTheDocument()
   })
 
   it.each([
@@ -100,9 +104,35 @@ describe('routing', () => {
     expect(await heading('Ana Lopez')).toBeInTheDocument()
   })
 
-  it('mounts the local planner under the week route and remembers the store', async () => {
+  it('mounts the week planner under the week route and remembers the store', async () => {
+    server.use(...overviewHandlers(new FakeWeekDb([makeStore({ id: 's9' })])))
     renderRoute('/stores/s9/weeks/2026/10')
-    expect(await heading('Store s9 - 2026-W10')).toBeInTheDocument()
-    expect(localStorage.getItem(LAST_STORE_KEY)).toBe('s9')
+    expect(await heading('2026-W10 · 2–8 Mar 2026')).toBeInTheDocument()
+    await waitFor(() => expect(localStorage.getItem(LAST_STORE_KEY)).toBe('s9'))
+  })
+
+  it('marks Planner (not Stores) as the current section on week routes', async () => {
+    server.use(...overviewHandlers(new FakeWeekDb([makeStore({ id: 's9' })])))
+    renderRoute('/stores/s9/weeks/2026/10')
+    await heading(/2026-W10/)
+    expect(screen.getByRole('link', { name: 'Planner' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Stores' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Employees' })).not.toHaveAttribute('aria-current')
+  })
+
+  it.each([
+    ['/stores', 'Stores'],
+    ['/stores/s1', 'Stores'],
+    ['/employees', 'Employees'],
+  ])('marks %s as the %s section', async (path, label) => {
+    server.use(
+      http.get(`${config.apiBaseUrl}/employees`, () =>
+        HttpResponse.json({ content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } }),
+      ),
+    )
+    renderRoute(path)
+    await screen.findByRole('heading', { level: 1 })
+    const current = screen.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')
+    expect(current.map((link) => link.textContent)).toEqual([label])
   })
 })
