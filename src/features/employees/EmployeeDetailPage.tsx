@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { errorMessage } from '../../api/errorMessages'
 import { hasStatus } from '../../api/errors'
+import { useCan } from '../../auth'
 import { employeeColor } from '../../domain/employeeColor'
 import { formatHours } from '../../domain/hours'
 import { Button } from '../../ui/Button'
@@ -23,6 +24,8 @@ export function EmployeeDetailPage() {
   const confirm = useConfirm()
   const toast = useToast()
   const navigate = useNavigate()
+  const canUpdate = useCan('employee.update')
+  const canDelete = useCan('employee.delete')
   const [editing, setEditing] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
@@ -89,12 +92,16 @@ export function EmployeeDetailPage() {
           {data.name}
         </h1>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setEditing(true)}>
-            Edit
-          </Button>
-          <Button variant="danger" loading={remove.isPending} onClick={() => void onDelete()}>
-            Delete
-          </Button>
+          {canUpdate && (
+            <Button variant="secondary" onClick={() => setEditing(true)}>
+              Edit
+            </Button>
+          )}
+          {canDelete && (
+            <Button variant="danger" loading={remove.isPending} onClick={() => void onDelete()}>
+              Delete
+            </Button>
+          )}
         </div>
       </div>
 
@@ -119,7 +126,7 @@ export function EmployeeDetailPage() {
 
       <BalanceHistory employeeId={data.id} />
 
-      {editing && (
+      {editing && canUpdate && (
         <EmployeeFormDialog
           employee={data}
           onClose={() => setEditing(false)}

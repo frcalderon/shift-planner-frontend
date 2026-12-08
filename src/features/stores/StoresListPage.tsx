@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { errorMessage } from '../../api/errorMessages'
+import { useCan } from '../../auth'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
@@ -20,6 +21,7 @@ export function StoresPage() {
   const [params, setParams] = useSearchParams()
   const page = pageFromParams(params)
   const stores = useStores(page)
+  const canCreate = useCan('store.create')
   const [creating, setCreating] = useState(false)
   const navigate = useNavigate()
   const toast = useToast()
@@ -38,7 +40,7 @@ export function StoresPage() {
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold text-slate-800">Stores</h1>
-        <Button onClick={() => setCreating(true)}>New store</Button>
+        {canCreate && <Button onClick={() => setCreating(true)}>New store</Button>}
       </div>
 
       {stores.isPending ? (
@@ -46,11 +48,15 @@ export function StoresPage() {
       ) : stores.isError ? (
         <ErrorState message={errorMessage(stores.error)} onRetry={() => void stores.refetch()} />
       ) : stores.data.content.length === 0 ? (
-        <EmptyState
-          title="No stores yet"
-          description="Create the first store to start planning shifts."
-          action={<Button onClick={() => setCreating(true)}>Create a store</Button>}
-        />
+        canCreate ? (
+          <EmptyState
+            title="No stores yet"
+            description="Create the first store to start planning shifts."
+            action={<Button onClick={() => setCreating(true)}>Create a store</Button>}
+          />
+        ) : (
+          <EmptyState title="No stores assigned" description="You have no stores assigned yet. Ask an administrator." />
+        )
       ) : (
         <>
           <ul className="divide-y divide-slate-200 rounded border border-slate-200 bg-white">

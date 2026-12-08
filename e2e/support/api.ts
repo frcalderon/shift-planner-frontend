@@ -33,6 +33,8 @@ export class TestApi {
   private readonly employees: EmployeeData[] = []
   private readonly assignments: AssignmentData[] = []
   private counter = 0
+  /** The manager whose store assignments this helper changed, with the ids to restore in `cleanup()`. */
+  private managerAssignment: { managerId: string; original: string[] } | undefined
 
   private readonly context: APIRequestContext
 
@@ -103,6 +105,20 @@ export class TestApi {
   }
 
   /**
+   * Assigns a store to the `manager` dev user (admin only: the backend restricts managers to their assigned stores).
+   * The manager's previous assignments are restored by `cleanup()`.
+   */
+  async assignStoreToManager(storeId: string): Promise<void> {
+    const { username } = credentialsFor('manager')
+    const managers = await this.get<{ id: string; username: string }[]>('managers')
+    const manager = managers.find((item) => item.username === username)
+    if (!manager) throw new Error(`Manager "${username}" not found`)
+    const current = await this.get<{ storeIds: string[] }>(`managers/${manager.id}/stores`)
+    this.managerAssignment ??= { managerId: manager.id, original: current.storeIds }
+    await this.send('PUT', `managers/${manager.id}/stores`, { storeIds: [...current.storeIds, storeId] })
+  }
+
+  /**
    * Safety net for stores created through the UI (not tracked by this helper): deletes the stores with these exact
    * names, if they still exist (the test normally deleted them already). Names are unique per run.
    */
@@ -140,6 +156,14 @@ export class TestApi {
       }
     }
     try {
+      if (this.managerAssignment) {
+        const { managerId, original } = this.managerAssignment
+        try {
+          await this.send('PUT', `managers/${managerId}/stores`, { storeIds: original })
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error))
+        }
+      }
       await removeAll('assignments', this.assignments)
       await removeAll('employees', this.employees)
       await removeAll('stores', this.stores)
@@ -149,6 +173,12 @@ export class TestApi {
     if (errors.length > 0) {
       throw new Error(`Cleanup failed for ${errors.length} record(s):\n${errors.join('\n')}`)
     }
+  }
+
+  private async get<T>(path: string): Promise<T> {
+    const response = await this.context.get(path)
+    if (!response.ok()) throw new Error(`GET ${path} failed with status ${response.status()}: ${await response.text()}`)
+    return (await response.json()) as T
   }
 
   private async send(method: 'PUT', path: string, data: unknown): Promise<void> {
