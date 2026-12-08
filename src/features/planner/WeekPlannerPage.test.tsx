@@ -225,8 +225,8 @@ describe('week planner page', () => {
       db.setWeek('s1', 2026, 50, { assignments: [] })
       setup('/stores/s1/weeks/2026/50', db)
       expect(await screen.findByText('No employees assigned to this week')).toBeInTheDocument()
-      // The call to action exists but does nothing until assignments are wired.
-      expect(screen.getByRole('button', { name: 'Assign employees' })).toBeDisabled()
+      // The call to action opens the assign dialog (#15).
+      expect(screen.getByRole('button', { name: 'Assign employees' })).toBeEnabled()
       expect(screen.queryByRole('group', { name: 'Monday' })).not.toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Assigned employees' })).not.toBeInTheDocument()
     })
