@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { UserMenu } from '../auth'
 
@@ -22,6 +22,7 @@ export function AppShell() {
   // The menu is open for the route it was opened on: navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null)
   const menuOpen = openOn === pathname
+  const toggleRef = useRef<HTMLButtonElement>(null)
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -31,10 +32,19 @@ export function AppShell() {
       >
         Skip to main content
       </a>
-      <header className="border-b border-slate-200 bg-white">
+      <header
+        className="border-b border-slate-200 bg-white"
+        onKeyDown={(event) => {
+          // Escape closes the open mobile menu and gives focus back to its toggle.
+          if (event.key !== 'Escape' || !menuOpen) return
+          setOpenOn(null)
+          toggleRef.current?.focus()
+        }}
+      >
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2">
           <span className="text-lg font-semibold text-slate-800">Shift Planner</span>
           <button
+            ref={toggleRef}
             type="button"
             aria-expanded={menuOpen}
             aria-controls="main-nav"

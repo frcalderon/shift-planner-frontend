@@ -103,6 +103,10 @@ export function DayColumn({
   // Keyboard cell cursor: the column itself is focusable and arrows move the cursor, Enter creates a shift there.
   const [cursor, setCursor] = useState<number | null>(null)
   const cursorRef = useRef<HTMLDivElement>(null)
+  const columnRef = useRef<HTMLDivElement>(null)
+  // The shift a keyboard command was aimed at: if its block disappears (deleted, absorbed by a merge, new id),
+  // focus must not fall back to <body>.
+  const keyboardTarget = useRef<Pick<Shift, 'id' | 'assignmentId' | 'start' | 'end'> | null>(null)
   const canCreate = !locked && !hours.closed && activeAssignmentId !== null
   const lastCursor = hours.closed ? 0 : hours.closes - step
   const activeCursor = cursor === null || hours.closed ? null : Math.min(Math.max(cursor, hours.opens), lastCursor)
@@ -149,6 +153,30 @@ export function DayColumn({
     [shifts],
   )
 
+  useEffect(() => {
+    const target = keyboardTarget.current
+    const column = columnRef.current
+    if (!target || !column) return
+    // Focus is somewhere else (a dialog is open, or the block kept it): nothing to restore.
+    if (document.activeElement && document.activeElement !== document.body) {
+      if (!document.querySelector('[aria-modal="true"]')) keyboardTarget.current = null
+      return
+    }
+    const blockOf = (id: string) =>
+      column.querySelector<HTMLElement>(`[role="group"][data-shift-id="${CSS.escape(id)}"]`)
+    const touching = shifts.find(
+      (s) => s.assignmentId === target.assignmentId && s.start <= target.end && s.end >= target.start,
+    )
+    const nearest = [...shifts].sort(
+      (a, b) => Math.abs(a.start - target.start) - Math.abs(b.start - target.start),
+    )[0]
+    const next = [target.id, touching?.id, nearest?.id]
+      .map((id) => (id ? blockOf(id) : null))
+      .find((element) => element !== null)
+    keyboardTarget.current = null
+    ;(next ?? column).focus()
+  }, [shifts])
+
   // Escape cancels the drag in progress without applying any change.
   useEffect(() => {
     if (!drag) return
@@ -190,6 +218,7 @@ export function DayColumn({
 
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault()
+      keyboardTarget.current = shift
       onIntent?.({ kind: 'delete', shiftId: shift.id })
       return
     }
@@ -208,6 +237,7 @@ export function DayColumn({
     if (start === shift.start && end === shift.end) return
     // Stay inside the opening hours (a shift already outside may only move back towards them); `planEdit` has the last word.
     if (hours.closed || start < Math.min(hours.opens, shift.start) || end > Math.max(hours.closes, shift.end)) return
+    keyboardTarget.current = shift
     onIntent?.({ kind: 'update', shiftId: shift.id, range: { start, end } })
   }
 
@@ -408,6 +438,7 @@ export function DayColumn({
 
   return (
     <div
+      ref={columnRef}
       role="group"
       aria-label={DAY_NAME[day]}
       aria-disabled={hours.closed || undefined}

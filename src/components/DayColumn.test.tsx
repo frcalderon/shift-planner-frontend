@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { dragInColumn } from '../test/pointer'
@@ -265,5 +265,39 @@ describe('keyboard', () => {
     renderGrid({ activeAssignmentId: null })
     expect(monday()).not.toHaveAttribute('tabindex')
     expect(screen.getByRole('group', { name: 'Tuesday' })).not.toHaveAttribute('tabindex')
+  })
+})
+
+describe('keyboard focus survives changes of the focused block', () => {
+  const grid = (shifts: Shift[]) => (
+    <WeekGrid schedule={schedule} shifts={shifts} lanes={lanes} activeAssignmentId="a1" onIntent={() => {}} />
+  )
+
+  it('moves focus to the surviving block when the focused one is absorbed by a merge', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(grid([s1, { ...s1, id: 's2', start: 780, end: 840 }]))
+    screen.getByRole('group', { name: 'Ana · Mon 11:00–13:00 · 2.00 h' }).focus()
+    await user.keyboard('{ArrowDown}')
+    // The merge deleted the focused block and extended its neighbour.
+    rerender(grid([{ ...s1, id: 's2', start: 675, end: 840 }]))
+    expect(screen.getByRole('group', { name: 'Ana · Mon 11:15–14:00 · 2.75 h' })).toHaveFocus()
+  })
+
+  it('moves focus to the new block when the id changes (temporary id replaced)', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(grid([s1]))
+    screen.getByRole('group', { name: 'Ana · Mon 11:00–13:00 · 2.00 h' }).focus()
+    await user.keyboard('{ArrowDown}')
+    rerender(grid([{ ...s1, id: 'real', start: 675, end: 795 }]))
+    expect(screen.getByRole('group', { name: 'Ana · Mon 11:15–13:15 · 2.00 h' })).toHaveFocus()
+  })
+
+  it('falls back to the day column when no block is left', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(grid([s1]))
+    screen.getByRole('group', { name: 'Ana · Mon 11:00–13:00 · 2.00 h' }).focus()
+    await user.keyboard('{Delete}')
+    rerender(grid([]))
+    expect(monday()).toHaveFocus()
   })
 })

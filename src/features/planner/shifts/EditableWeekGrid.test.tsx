@@ -195,6 +195,22 @@ describe('editing shifts on the planner grid', () => {
       expect(within(day('Tuesday')).queryByText('Ben Ortiz')).not.toBeInTheDocument()
     })
 
+    it('after a confirmed Delete focus moves to the neighbouring block, or to the day column', async () => {
+      const user = userEvent.setup()
+      const { day } = await setup()
+      within(day('Monday')).getByRole('group', { name: 'Ana Lopez · Mon 09:00–13:00 · 4.00 h' }).focus()
+      await user.keyboard('{Delete}')
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+      await waitFor(() =>
+        expect(within(day('Monday')).getByRole('group', { name: /Ana Lopez · Mon 15:00–19:00/ })).toHaveFocus(),
+      )
+
+      within(day('Tuesday')).getByRole('group', { name: 'Ben Ortiz · Tue 10:00–14:00 · 4.00 h' }).focus()
+      await user.keyboard('{Delete}')
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(day('Tuesday')).toHaveFocus())
+    })
+
     it('arrows move and resize through the same PUT path', async () => {
       const user = userEvent.setup()
       const { backend, day } = await setup()

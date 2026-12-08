@@ -66,6 +66,17 @@ describe('routing', () => {
     expect(await screen.findByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('closes the mobile menu with Escape and returns focus to the toggle', async () => {
+    const user = userEvent.setup()
+    renderRoute('/stores')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    screen.getByRole('link', { name: 'Employees' }).focus()
+    await user.keyboard('{Escape}')
+    const toggle = screen.getByRole('button', { name: 'Menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveFocus()
+  })
+
   it('shows the user menu with the current user in the shell', async () => {
     const logout = vi.fn()
     const user = userEvent.setup()
