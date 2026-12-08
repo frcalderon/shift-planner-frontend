@@ -35,6 +35,7 @@ export type WeekClosure = Schemas['WeekClosureResponse']
 
 export type BalanceMovement = Schemas['BalanceMovementResponse']
 export type BalanceMovementPage = Schemas['BalanceMovementPage']
+export type BalanceMovementType = BalanceMovement['type']
 export type CreateBalanceAdjustmentRequest = Schemas['CreateBalanceAdjustmentRequest']
 export type BalanceAdjustment = Schemas['BalanceAdjustmentResponse']
 
