@@ -1,0 +1,26 @@
+/**
+ * Query key conventions (TanStack Query). Every key starts with the resource name, then its parameters,
+ * so `invalidateQueries({ queryKey: queryKeys.stores })` also refreshes everything under `['stores', ...]`.
+ * Hooks and mutations (`meta: { invalidates: [...] }`) must build keys only through this module.
+ */
+export type BalanceMovementFilters = {
+  type?: 'MANUAL_ADJUSTMENT' | 'WEEK_CLOSURE'
+  page?: number
+  size?: number
+  [key: string]: unknown
+}
+
+export const queryKeys = {
+  stores: ['stores'] as const,
+  store: (storeId: string) => ['stores', storeId] as const,
+  defaultHours: (storeId: string) => ['stores', storeId, 'default-hours'] as const,
+  effectiveSchedule: (storeId: string, year: number, week: number) =>
+    ['stores', storeId, 'schedule', year, week] as const,
+  weekOverview: (storeId: string, year: number, week: number) => ['weeks', storeId, year, week] as const,
+  assignments: (storeId: string, year: number, week: number) => ['assignments', storeId, year, week] as const,
+  shifts: (assignmentId: string) => ['shifts', assignmentId] as const,
+  employees: ['employees'] as const,
+  employee: (employeeId: string) => ['employees', employeeId] as const,
+  balanceMovements: (employeeId: string, filters: BalanceMovementFilters = {}) =>
+    ['employees', employeeId, 'balance-movements', filters] as const,
+}

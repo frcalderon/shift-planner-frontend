@@ -41,6 +41,11 @@ Run `npm run lint`, `npx tsc -b`, `npm test` and `npm run build` before reportin
   run `npm run api:types`, commit both.
 - HTTP: use `api` from `src/api/client.ts` (`api.get/post/put/delete` return data or throw `ApiError`/`NetworkError`; `ifMatch(version)`
   for versioned writes; `fetchAllPages` for paged lists). Never call `fetch` outside `src/api` (oxlint rule).
+- Server state: TanStack Query. `QueryProvider` (`src/app`) installs global error toasts; build keys only with `queryKeys`
+  (`src/api/queryKeys.ts`). Mutation `meta: { invalidates: [...keys] }` refetches on 412; `meta: { silent: true }` skips the
+  global toast. User-facing error copy lives in `src/api/errorMessages.ts`; forms map `errors[].field` with
+  `useServerFieldErrors()` / `applyServerErrors` (`src/api/formErrors.ts`). Notifications: `useToast()` (`src/ui/toast`).
+  Tests: `renderWithProviders` already provides toasts and a fresh QueryClient (`withQuery()`).
 - `src/features/<area>/`: screens, hooks and their tests.
 - `src/components/`, `src/state/`: existing UI and state code (being migrated to the structure above).
 - `src/config.ts`: typed environment access.

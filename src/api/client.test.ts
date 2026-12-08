@@ -65,6 +65,20 @@ describe('authorization', () => {
   })
 })
 
+describe('unauthorized handling failures', () => {
+  it('still throws the 401 ApiError when onUnauthorized fails', async () => {
+    server.use(http.get(url('/stores/:id'), () => new HttpResponse(null, { status: 401 })))
+    const client = createApiClient({
+      getToken: async () => 't',
+      onUnauthorized: () => {
+        throw new Error('redirect failed')
+      },
+    })
+    const error = await client.get('/stores/{id}', { params: { path: { id: 's1' } } }).catch((e: unknown) => e)
+    expect(hasStatus(error, 401)).toBe(true)
+  })
+})
+
 describe('ProblemDetail parsing', () => {
   const get = (api: ReturnType<typeof setup>['api']) => api.get('/stores/{id}', { params: { path: { id: 's1' } } }).catch((e: unknown) => e)
 
@@ -99,6 +113,28 @@ describe('ProblemDetail parsing', () => {
     expect(hasCode(error, 'SHIFT_OVERLAP')).toBe(true)
     expect(hasCode(error, 'OTHER')).toBe(false)
     expect((error as ApiError).extras).toEqual({ conflictingShiftId: 'x1', dayOfWeek: 2, opensAt: '09:00', closesAt: '21:00' })
+  })
+
+  it('parses a problem+json content type with a charset parameter', async () => {
+    server.use(
+      http.get(url('/stores/:id'), () =>
+        HttpResponse.json({ title: 'Conflict', status: 409, code: 'WEEK_CLOSED' }, { status: 409, headers: { 'Content-Type': 'application/problem+json; charset=utf-8' } }),
+      ),
+    )
+    expect(await get(setup().api)).toMatchObject({ status: 409, code: 'WEEK_CLOSED', isProblem: true })
+  })
+
+  it('ignores malformed items in errors[]', async () => {
+    server.use(
+      http.get(url('/stores/:id'), () =>
+        problem({ status: 400, errors: [{ field: 'name', code: 'Blank', message: 'x' }, null, 'oops', { field: 3, code: 'Size' }, { field: 'a', code: 'Min' }] }, 400),
+      ),
+    )
+    const error = (await get(setup().api)) as ApiError
+    expect(error.errors).toEqual([
+      { field: 'name', code: 'Blank', message: 'x' },
+      { field: 'a', code: 'Min', message: '' },
+    ])
   })
 
   it.each([412, 428])('parses a %i', async (status) => {
