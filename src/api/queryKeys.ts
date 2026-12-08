@@ -26,6 +26,8 @@ export const queryKeys = {
   weekOverview: (storeId: string, year: number, week: number) => ['weeks', storeId, year, week] as const,
   assignments: (storeId: string, year: number, week: number) => ['assignments', storeId, year, week] as const,
   shifts: (assignmentId: string) => ['shifts', assignmentId] as const,
+  /** Mutation key of the planner's shift edits of one week (pending-shift locking, "last edit settled" checks). */
+  shiftEdits: (storeId: string, year: number, week: number) => ['shift-edits', storeId, year, week] as const,
   employees: ['employees'] as const,
   /** Every employee (all pages), for pickers. */
   employeesAll: ['employees', 'all'] as const,
