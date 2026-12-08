@@ -44,12 +44,13 @@ Folders: `src/domain` (pure logic, no React), `src/api`, `src/auth`, `src/ui` (s
 - Domain adapted to the API contract (#9).
 - Stores, employees and default hours screens (#10–#12).
 - Week planner: page and week navigation, weekly assignments, week hours overrides, grid wired to the shifts API (#13–#16).
+- Real-time weekly stats per employee, per day and per week, live while dragging (#17).
 - Employee balance history and adjustments (#18).
 - Local-first state retired (#19).
 
 ## 4. Roadmap
 
-Frontend only: real-time weekly stats (#17), responsive and accessibility pass (#20), Playwright E2E for the
+Frontend only: responsive and accessibility pass (#20), Playwright E2E for the
 critical flows (#25).
 
 Blocked on the backend (P2):
@@ -60,6 +61,7 @@ Blocked on the backend (P2):
 | #22 Assign managers to stores | backend #29 (`/managers` endpoints) |
 | #23 Close and lock a week | backend #21 (close endpoint), backend #22 (`WEEK_CLOSED` rejections) |
 | #24 Schedule changes that conflict with shifts | backend #17 (`SCHEDULE_CONFLICTS_WITH_SHIFTS`) |
+| Overlap message names the other store (planner, #16) | backend #70 (store in the `SHIFT_OVERLAP` 409); until then it says "possibly in another store" |
 
 ### Still out of scope
 
