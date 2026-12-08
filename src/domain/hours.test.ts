@@ -2,12 +2,36 @@ import { describe, expect, it } from 'vitest'
 import {
   formatDuration,
   formatHours,
+  formatHoursInput,
   formatSignedHours,
   hasAtMostTwoDecimals,
   hoursToMinutes,
   minutesToHours,
+  parseHoursInput,
   roundHours,
 } from './hours'
+
+describe('parseHoursInput / formatHoursInput', () => {
+  it.each([
+    ['37', 37],
+    ['37.5', 37.5],
+    [' 37,25 ', 37.25],
+    ['.5', 0.5],
+    ['0', 0],
+    ['37.123', 37.123],
+  ])('parses %j as %d', (text, expected) => {
+    expect(parseHoursInput(text)).toBe(expected)
+  })
+
+  it.each(['', ' ', 'abc', '-1', '+1', '1e3', '1.2.3', '1,2,3', '.', '1 2'])('rejects %j', (text) => {
+    expect(parseHoursInput(text)).toBeNull()
+  })
+
+  it('formats with 2 decimals', () => {
+    expect(formatHoursInput(37.5)).toBe('37.50')
+    expect(formatHoursInput(40)).toBe('40.00')
+  })
+})
 
 describe('roundHours', () => {
   it('rounds to 2 decimals', () => {

@@ -41,3 +41,20 @@ export function formatSignedHours(hours: Hours): string {
 export function formatDuration(minutes: Minutes): string {
   return formatHours(minutesToHours(minutes))
 }
+
+/**
+ * Parses what a user typed in an hours field: digits with an optional decimal part, `.` or `,` as separator
+ * ("37", "37.5", "37,25"). Returns `null` for anything else (empty, signs, exponents, text). It does NOT limit
+ * the decimals: check them with `hasAtMostTwoDecimals`.
+ */
+export function parseHoursInput(text: string): Hours | null {
+  const value = text.trim()
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(value)) return null
+  const parsed = Number(value.replace(',', '.'))
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+/** Value for an hours input: 37.5 -> "37.50". */
+export function formatHoursInput(hours: Hours): string {
+  return roundHours(hours).toFixed(2)
+}

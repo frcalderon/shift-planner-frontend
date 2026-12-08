@@ -98,6 +98,20 @@ export class TestApi {
     for (const store of content.filter((item) => names.includes(item.name))) await this.remove('stores', store)
   }
 
+  /**
+   * Safety net for employees created through the UI (not tracked by this helper): deletes the employees with these
+   * exact emails (case-insensitive), if they still exist. Emails are unique per run.
+   */
+  async removeEmployeesWithEmail(...emails: string[]): Promise<void> {
+    const wanted = emails.map((email) => email.toLowerCase())
+    const response = await this.context.get('employees?size=100')
+    if (!response.ok()) return
+    const { content } = (await response.json()) as { content: (Versioned & { email: string })[] }
+    for (const employee of content.filter((item) => wanted.includes(item.email.toLowerCase()))) {
+      await this.remove('employees', employee)
+    }
+  }
+
   /** Deletes everything this helper created (assignments, then employees and stores) and disposes the client. */
   async cleanup(): Promise<void> {
     const errors: string[] = []

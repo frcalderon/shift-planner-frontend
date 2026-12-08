@@ -21,6 +21,7 @@ export const queryKeys = {
   assignments: (storeId: string, year: number, week: number) => ['assignments', storeId, year, week] as const,
   shifts: (assignmentId: string) => ['shifts', assignmentId] as const,
   employees: ['employees'] as const,
+  employeesPage: (page: number, size: number) => ['employees', 'page', page, size] as const,
   employee: (employeeId: string) => ['employees', employeeId] as const,
   balanceMovements: (employeeId: string, filters: BalanceMovementFilters = {}) =>
     ['employees', employeeId, 'balance-movements', filters] as const,

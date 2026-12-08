@@ -20,15 +20,6 @@ export function StoreHoursPage() {
   return <Placeholder title={`Default opening hours of store ${storeId}`} />
 }
 
-export function EmployeesPage() {
-  return <Placeholder title="Employees" />
-}
-
-export function EmployeeDetailPage() {
-  const { employeeId } = useParams()
-  return <Placeholder title={`Employee ${employeeId}`} />
-}
-
 export function WeekPlannerPage() {
   const { storeId, year, week } = useParams()
   useEffect(() => {
