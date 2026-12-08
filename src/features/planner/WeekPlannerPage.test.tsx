@@ -76,6 +76,48 @@ describe('week planner page', () => {
     await waitFor(() => expect(localStorage.getItem(LAST_STORE_KEY)).toBe('s2'))
   })
 
+  describe('weekly stats', () => {
+    it('shows planned vs contracted with a signed difference per employee', async () => {
+      setup('/stores/s1/weeks/2026/50')
+      const employees = await screen.findByRole('region', { name: 'Assigned employees' })
+      const [ana, ben] = within(employees).getAllByTestId('assignment-stats')
+      expect(ana).toHaveTextContent('8.00 h / 40.00 h → −32.00 h · 1 day worked · 6 days off')
+      expect(ben).toHaveTextContent('4.00 h / 40.00 h → −36.00 h · 1 day worked · 6 days off')
+    })
+
+    it('shows the planned hours of each day in the column header', async () => {
+      setup('/stores/s1/weeks/2026/50')
+      await screen.findByRole('group', { name: 'Monday' })
+      const header = (name: string) => screen.getByText(name, { selector: 'div' })
+      expect(header('Monday')).toHaveTextContent('Planned: 8.00 h')
+      expect(header('Tuesday')).toHaveTextContent('Planned: 4.00 h')
+      expect(header('Sunday')).toHaveTextContent('Planned: 0.00 h')
+    })
+
+    it('renders an accessible summary table with the store totals', async () => {
+      setup('/stores/s1/weeks/2026/50')
+      const table = await screen.findByRole('table', { name: 'Weekly hours summary' })
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+        'Employee', 'Planned', 'Contracted', 'Difference', 'Days worked', 'Days off',
+      ])
+      const cells = (name: string) =>
+        within(within(table).getByRole('row', { name: new RegExp(name) }))
+          .getAllByRole('cell')
+          .map((c) => c.textContent)
+      expect(cells('Ana Lopez')).toEqual(['8.00 h', '40.00 h', '−32.00 h', '1', '6'])
+      expect(cells('Ben Ortiz')).toEqual(['4.00 h', '40.00 h', '−36.00 h', '1', '6'])
+      expect(cells('Store total').slice(0, 3)).toEqual(['12.00 h', '80.00 h', '−68.00 h'])
+    })
+
+    it('does not render the summary without assignments', async () => {
+      const db = new FakeWeekDb()
+      db.setWeek('s1', 2026, 50, { assignments: [] })
+      setup('/stores/s1/weeks/2026/50', db)
+      await screen.findByText('No employees assigned to this week')
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    })
+  })
+
   describe('week navigation', () => {
     it('updates the URL and the data with previous, next and back/forward', async () => {
       const user = userEvent.setup()

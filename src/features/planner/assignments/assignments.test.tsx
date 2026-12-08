@@ -183,6 +183,8 @@ describe('edit contracted hours', () => {
     expect(log).toEqual([expect.objectContaining({ method: 'PUT', path: `/api/v1/assignments/${ANA}`, ifMatch: '0', body: { contractedHours: 32.5 } })])
     expect(await within(await list()).findByText('32.50 h')).toBeInTheDocument()
     expect(db.overviewRequests.length).toBe(2)
+    // The stats follow the new contract: 8.00 h planned against 32.50 h.
+    expect(within(await list()).getAllByTestId('assignment-stats')[0]).toHaveTextContent('8.00 h / 32.50 h → −24.50 h')
   })
 
   it('on 412 toasts, refetches and keeps working with the new version', async () => {

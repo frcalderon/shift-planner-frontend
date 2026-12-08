@@ -11,8 +11,14 @@ import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { WeekScheduleControls } from '../schedule/WeekScheduleControls'
+import type { DragPreview } from '../../domain/editIntent'
+import { computeWeekStats } from '../../domain/stats'
 import { AssignmentList } from './AssignmentList'
 import { useAssignmentControls } from './assignments/useAssignmentControls'
+import { AssignmentStatsLine } from './stats/AssignmentStatsLine'
+import { DayHoursTotal } from './stats/DayHoursTotal'
+import { planForStats } from './stats/planForStats'
+import { WeekStatsSummary } from './stats/WeekStatsSummary'
 import { useWeekParams, weekPath } from './useWeekParams'
 import { EditableWeekGrid } from './shifts/EditableWeekGrid'
 import { useWeekPlan } from './useWeekPlan'
@@ -100,6 +106,9 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
 
   const hasAssignments = plan.assignments.length > 0
   const assignmentControls = useAssignmentControls(plan)
+  // #17: derived from the cached plan (optimistic edits show up at once) plus the drag in progress, if any.
+  const [preview, setPreview] = useState<DragPreview>(null)
+  const stats = useMemo(() => computeWeekStats(planForStats(plan, preview)), [plan, preview])
 
   return (
     <div className="space-y-4">
@@ -116,6 +125,7 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
           onSelect={setSelectedId}
           headerAction={assignmentControls.headerAction}
           actions={assignmentControls.actions}
+          rowExtra={(a) => <AssignmentStatsLine stats={stats.byAssignment[a.id]} />}
         />
       )}
       {assignmentControls.dialogs}
@@ -141,7 +151,16 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
           }
         />
       ) : (
-        <EditableWeekGrid plan={plan} lanes={lanes} activeAssignmentId={activeId} />
+        <>
+          <EditableWeekGrid
+            plan={plan}
+            lanes={lanes}
+            activeAssignmentId={activeId}
+            onPreviewChange={setPreview}
+            dayHeaderExtra={(day) => <DayHoursTotal hours={stats.byDay[day]} />}
+          />
+          <WeekStatsSummary assignments={plan.assignments} stats={stats} />
+        </>
       )}
     </div>
   )

@@ -10,10 +10,12 @@ type Props = {
   headerAction?: ReactNode
   /** Per-row actions (for instance edit and remove). */
   actions?: (assignment: PlannerAssignment) => ReactNode
+  /** Content under each row (the live stats of #17). */
+  rowExtra?: (assignment: PlannerAssignment) => ReactNode
 }
 
 /** The employees assigned to the week; the selected one is the one painted shifts belong to. */
-export function AssignmentList({ assignments, activeAssignmentId, onSelect, headerAction, actions }: Props) {
+export function AssignmentList({ assignments, activeAssignmentId, onSelect, headerAction, actions, rowExtra }: Props) {
   return (
     <section aria-label="Assigned employees" className="rounded-lg border border-slate-200 bg-white p-4">
       <div className="mb-2 flex items-center justify-between gap-2">
@@ -24,23 +26,26 @@ export function AssignmentList({ assignments, activeAssignmentId, onSelect, head
         {assignments.map((assignment) => {
           const active = assignment.id === activeAssignmentId
           return (
-            <li key={assignment.id} className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSelect(assignment.id)}
-                className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
-                  active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: employeeColor(assignment.employeeId) }}
-                  aria-hidden
-                />
-                <span className="truncate">{assignment.employeeName}</span>
-              </button>
-              {actions?.(assignment)}
+            <li key={assignment.id}>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSelect(assignment.id)}
+                  className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
+                    active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: employeeColor(assignment.employeeId) }}
+                    aria-hidden
+                  />
+                  <span className="truncate">{assignment.employeeName}</span>
+                </button>
+                {actions?.(assignment)}
+              </div>
+              {rowExtra && <div className="pl-6">{rowExtra(assignment)}</div>}
             </li>
           )
         })}
