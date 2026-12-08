@@ -82,7 +82,8 @@ describe('navigation and guarded routes', () => {
     expect(screen.queryByRole('link', { name: 'Managers' })).not.toBeInTheDocument()
   })
 
-  it('shows the Managers placeholder to an ADMIN', async () => {
+  it('shows the Managers screen to an ADMIN', async () => {
+    server.use(http.get(url('/managers'), () => HttpResponse.json([])), http.get(url('/stores'), () => HttpResponse.json(pageOf([]))))
     renderRoute('/managers', asAdmin)
     expect(await screen.findByRole('heading', { name: 'Managers' })).toBeInTheDocument()
   })
