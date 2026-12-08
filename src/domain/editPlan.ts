@@ -11,7 +11,7 @@
 // ORDER MATTERS: every DELETE of an absorbed shift comes FIRST, then the PUT/POST of the survivor. While an
 // absorbed shift still exists on the server, the merged range overlaps it and the PUT/POST would get 409
 // SHIFT_OVERLAP. The ops are run sequentially in exactly the order of `ops`.
-import type { DragPreview, EditIntent } from '../components/gridTypes'
+import type { DragPreview, EditIntent } from './editIntent'
 import { clipToStore, planShiftMerge, validateShift } from './shifts'
 import type { DayOfWeek, Shift, TimeRange, WeeklyHours } from './types'
 import type { WeekPlan } from './weekPlan'

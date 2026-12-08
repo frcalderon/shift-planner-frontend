@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { useCallback } from 'react'
 import { isApiError } from '../../../api/errors'
 import { queryKeys } from '../../../api/queryKeys'
-import type { EditIntent } from '../../../components/gridTypes'
+import type { EditIntent } from '../../../domain/editIntent'
 import { applyOps, planEdit, type EditPlanResult, type PlannedEdit } from '../../../domain/editPlan'
 import type { IsoWeek } from '../../../domain/isoWeek'
 import type { Shift } from '../../../domain/types'

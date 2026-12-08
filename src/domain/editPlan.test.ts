@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EditIntent } from '../components/gridTypes'
+import type { EditIntent } from './editIntent'
 import { reducer } from '../state/reducer'
 import { applyOps, applyPreview, planEdit, UNSAVED_VERSION, type EditPlanResult, type PlannedEdit } from './editPlan'
 import { touchesOrOverlaps } from './shifts'
