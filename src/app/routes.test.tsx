@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { config } from '../config'
+import { axeViolations } from '../test/axe'
 import { server } from '../test/server'
 import { renderRoute, withAuth } from '../test/render'
 import { currentIsoWeek, formatWeekLabel } from '../domain/isoWeek'
@@ -36,6 +37,44 @@ describe('routing', () => {
     renderRoute('/stores')
     expect(await screen.findByText('Shift Planner')).toBeInTheDocument()
     expect(screen.getByTestId('user-menu-slot')).toBeInTheDocument()
+  })
+
+  it('has a skip link, a labelled main navigation and a main landmark', async () => {
+    renderRoute('/stores')
+    await screen.findByText('Shift Planner')
+    expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute('href', '#main')
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(screen.getByRole('banner')).toBeInTheDocument()
+  })
+
+  it('has no detectable accessibility violations on the stores list (axe smoke)', async () => {
+    renderRoute('/stores')
+    await screen.findByText('Downtown')
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it('toggles the mobile menu and closes it after navigating', async () => {
+    const user = userEvent.setup()
+    renderRoute('/stores')
+    const toggle = await screen.findByRole('button', { name: 'Menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveAttribute('aria-controls', screen.getByRole('navigation', { name: 'Main' }).id)
+    await user.click(toggle)
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('link', { name: 'Employees' }))
+    expect(await screen.findByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('closes the mobile menu with Escape and returns focus to the toggle', async () => {
+    const user = userEvent.setup()
+    renderRoute('/stores')
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    screen.getByRole('link', { name: 'Employees' }).focus()
+    await user.keyboard('{Escape}')
+    const toggle = screen.getByRole('button', { name: 'Menu' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveFocus()
   })
 
   it('shows the user menu with the current user in the shell', async () => {

@@ -81,6 +81,7 @@ describe('week opening-hours overrides in the planner', () => {
     await user.click(within(editor).getByRole('button', { name: 'Save hours' }))
 
     const warning = await screen.findByRole('dialog', { name: 'Shifts outside the opening hours' })
+    expect(warning).toHaveAccessibleDescription(/no longer inside the opening hours/)
     const items = within(warning)
       .getAllByRole('listitem')
       .map((item) => item.textContent)

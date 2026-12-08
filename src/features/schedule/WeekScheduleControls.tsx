@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '../../api/errorMessages'
 import { queryKeys } from '../../api/queryKeys'
@@ -17,6 +17,7 @@ import { WeekHoursDialog } from './WeekHoursDialog'
  */
 export function WeekScheduleControls({ plan }: { plan: WeekPlan }) {
   const [editing, setEditing] = useState(false)
+  const outsideId = useId()
   const [outside, setOutside] = useState<OutOfHoursShift[]>([])
   const queryClient = useQueryClient()
   const confirm = useConfirm()
@@ -68,9 +69,9 @@ export function WeekScheduleControls({ plan }: { plan: WeekPlan }) {
 
       {editing && <WeekHoursDialog plan={plan} onClose={() => setEditing(false)} onSaved={warnAboutShifts} />}
       {outside.length > 0 && (
-        <Modal title="Shifts outside the opening hours" onClose={() => setOutside([])}>
+        <Modal title="Shifts outside the opening hours" describedBy={outsideId} onClose={() => setOutside([])}>
           <div className="space-y-4">
-            <p className="text-sm text-slate-700">
+            <p id={outsideId} className="text-sm text-slate-700">
               {outside.length === 1 ? 'This shift is' : 'These shifts are'} no longer inside the opening hours of this week.
               Move or delete {outside.length === 1 ? 'it' : 'them'} in the planner.
             </p>

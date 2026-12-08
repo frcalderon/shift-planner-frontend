@@ -13,7 +13,8 @@ const STYLES: Record<ToastKind, string> = {
 }
 
 /**
- * Renders notifications in an `aria-live` region and exposes them through `useToast()`.
+ * Renders notifications in a labelled region and exposes them through `useToast()`. Each toast is its own live
+ * region (`alert` for errors, `status` otherwise), so the region itself is not live: nesting both announced twice.
  * Toasts dismiss themselves (the timer pauses while hovered or focused) and can be closed by hand.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -38,7 +39,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         role="region"
         aria-label="Notifications"
-        aria-live="polite"
         className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2"
       >
         {toasts.map((toast) => (
@@ -50,7 +50,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
-  const [paused, setPaused] = useState(false)
+  // Hover and focus pause independently: leaving the pointer must not resume the timer while focus is still inside.
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const paused = hovered || focused
 
   // The timer restarts when the toast is replaced (same id, new content) or after a pause.
   useEffect(() => {
@@ -63,10 +66,13 @@ function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string)
     <div
       role={toast.kind === 'error' ? 'alert' : 'status'}
       className={`pointer-events-auto flex items-start gap-2 rounded border-l-4 px-3 py-2 text-sm shadow ${STYLES[toast.kind]}`}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        // Focus moving between elements inside the toast is not leaving it.
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
+      }}
     >
       <p className="flex-1">{toast.message}</p>
       <button
