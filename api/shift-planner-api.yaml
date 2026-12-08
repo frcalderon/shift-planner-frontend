@@ -1559,7 +1559,11 @@ components:
         opening or `endTime` after closing (starting at the opening time and ending at the closing time is allowed); members
         `dayOfWeek`, `opensAt` and `closesAt` as `HH:mm`. `SHIFT_OVERLAP`: the shift overlaps another shift of the same
         employee on the same day and ISO week, in any store (intervals are half-open: `10:00-14:00` and `14:00-18:00` do not
-        overlap); member `conflictingShiftId` carries the first conflicting shift
+        overlap); members describe the first conflicting shift: `conflictingShiftId`, `conflictingDayOfWeek` (ISO, 1 = Monday),
+        `conflictingStartTime` and `conflictingEndTime` as `HH:mm`, `conflictingStoreHidden` (boolean, always present) and,
+        only when `conflictingStoreHidden` is false, `conflictingStoreId` and `conflictingStoreName`. A MANAGER who cannot access
+        the store of the conflicting shift (it belongs to another store of the same employee) gets
+        `conflictingStoreHidden: true` and neither store member; ADMIN always gets them
       content:
         application/problem+json:
           schema:
@@ -1573,6 +1577,8 @@ components:
               $ref: '#/components/examples/ShiftOutsideStoreHoursProblem'
             overlap:
               $ref: '#/components/examples/ShiftOverlapProblem'
+            overlapOtherStore:
+              $ref: '#/components/examples/ShiftOverlapHiddenStoreProblem'
         application/json:
           schema:
             $ref: '#/components/schemas/BusinessProblemDetail'
@@ -1585,6 +1591,8 @@ components:
               $ref: '#/components/examples/ShiftOutsideStoreHoursProblem'
             overlap:
               $ref: '#/components/examples/ShiftOverlapProblem'
+            overlapOtherStore:
+              $ref: '#/components/examples/ShiftOverlapHiddenStoreProblem'
     Unauthorized:
       description: >-
         Missing, malformed, expired or otherwise invalid bearer token (wrong issuer or audience). The body never
@@ -2795,6 +2803,26 @@ components:
         instance: /api/v1/shifts
         code: SHIFT_OVERLAP
         conflictingShiftId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        conflictingStoreId: 0198f2c4-0a11-7b2e-8c33-5d9e1a2b4c60
+        conflictingStoreName: Centro
+        conflictingDayOfWeek: 1
+        conflictingStartTime: '09:00'
+        conflictingEndTime: '13:00'
+        conflictingStoreHidden: false
+    ShiftOverlapHiddenStoreProblem:
+      summary: Overlap with a shift of a store the user cannot access
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        detail: The shift overlaps another shift of the same employee that day
+        instance: /api/v1/shifts
+        code: SHIFT_OVERLAP
+        conflictingShiftId: 0198f2c4-7b1e-7c3a-9d52-4e8a1f6b3c70
+        conflictingDayOfWeek: 1
+        conflictingStartTime: '09:00'
+        conflictingEndTime: '13:00'
+        conflictingStoreHidden: true
     UnauthorizedProblem:
       summary: Missing or invalid token
       value:
