@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, type RenderOptions, type RenderResult } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { routes } from '../app/routes'
+import { ConfirmProvider } from '../ui/confirm'
 import { ToastProvider } from '../ui/toast'
 import { AuthContext, type AppRole, type AuthContextValue } from '../auth'
 import type { ComponentType, ReactElement, ReactNode } from 'react'
@@ -42,6 +43,11 @@ export function withAuth({
   }
 }
 
+/** Provides `useConfirm()` (renders the confirmation dialog). */
+export const withConfirm: Wrapper = function WithConfirm({ children }) {
+  return <ConfirmProvider>{children}</ConfirmProvider>
+}
+
 /** Provides the toast notifications (an `aria-live` region renders them). */
 export const withToasts: Wrapper = function WithToasts({ children }) {
   return <ToastProvider>{children}</ToastProvider>
@@ -71,7 +77,7 @@ export function createTestQueryClient(): QueryClient {
  * (the app-level error handlers of `createQueryClient` are not installed here; use `QueryProvider` for that).
  */
 function defaultWrappers(): Wrapper[] {
-  return [withAuth(), withToasts, withQuery()]
+  return [withAuth(), withToasts, withConfirm, withQuery()]
 }
 
 export function composeWrappers(wrappers: Wrapper[]): Wrapper {
