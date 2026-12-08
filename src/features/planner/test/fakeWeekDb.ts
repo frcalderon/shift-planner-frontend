@@ -8,7 +8,12 @@ export type FakeWeek = {
   closed?: boolean
   closedAt?: string
   closedBy?: string
+  /** Set by `publish()`: what each published employee was told (a signature of contract and shifts). */
+  publication?: { at: string; by: string; snapshot: Record<string, { name: string; signature: string }> }
 }
+
+const signature = (a: WeekAssignmentOverview) =>
+  JSON.stringify([a.contractedHours, a.shifts.map((s) => [s.dayOfWeek, s.startTime, s.endTime]).sort()])
 
 /**
  * In-memory backend state of the planner tests: stores, and the plan of each (store, year, week).
@@ -46,11 +51,29 @@ export class FakeWeekDb {
   overview(storeId: string, year: number, week: number): WeekOverview {
     this.overviewRequests.push(this.key(storeId, year, week))
     const plan = this.weeks.get(this.key(storeId, year, week)) ?? this.fallback
+    const published = plan.publication
+    const current = plan.assignments ?? []
+    // Like the backend (PublicationDiff): changed = new since publication, or contracted hours (numeric) or the sorted
+    // shifts (day, start, end; ids ignored) differ. Deleting and recreating an identical shift is not a change.
+    const assignments = current.map((a) => ({
+      ...a,
+      changedSincePublication: published ? published.snapshot[a.employeeId]?.signature !== signature(a) : false,
+    }))
+    const removedEmployees = published
+      ? Object.entries(published.snapshot)
+          .filter(([employeeId]) => !current.some((a) => a.employeeId === employeeId))
+          .map(([employeeId, { name }]) => ({ employeeId, employeeName: name }))
+      : []
     return makeOverview({
       storeId,
       year,
       week,
-      assignments: plan.assignments ?? [],
+      assignments,
+      published: published !== undefined,
+      publishedAt: published?.at ?? null,
+      publishedBy: published?.by ?? null,
+      changedSincePublication: assignments.some((a) => a.changedSincePublication) || removedEmployees.length > 0,
+      removedEmployees,
       schedule: { source: plan.source ?? 'DEFAULT', days: plan.days ?? OPEN_ALL_WEEK_DAYS },
       closed: plan.closed ?? false,
       closedAt: plan.closed ? (plan.closedAt ?? '2026-12-01T10:00:00Z') : null,
@@ -67,6 +90,30 @@ export class FakeWeekDb {
       this.weeks.set(key, plan)
     }
     return plan
+  }
+
+  /**
+   * Publishes the week and returns the ids of the employees to notify (new, changed or removed since the last
+   * publication; every assignee the first time), as the backend does.
+   */
+  publish(storeId: string, year: number, week: number, by = 'admin', at = '2026-12-08T11:00:00Z'): string[] {
+    const plan = this.plan(storeId, year, week)
+    const current = plan.assignments ?? []
+    const before = plan.publication?.snapshot
+    const notified = [
+      ...current.filter((a) => !before || before[a.employeeId]?.signature !== signature(a)).map((a) => a.employeeId),
+      ...Object.keys(before ?? {}).filter((id) => !current.some((a) => a.employeeId === id)),
+    ]
+    plan.publication = {
+      at,
+      by,
+      snapshot: Object.fromEntries(current.map((a) => [a.employeeId, { name: a.employeeName, signature: signature(a) }])),
+    }
+    return notified
+  }
+
+  isPublished(storeId: string, year: number, week: number): boolean {
+    return this.plan(storeId, year, week).publication !== undefined
   }
 
   isClosed(storeId: string, year: number, week: number): boolean {

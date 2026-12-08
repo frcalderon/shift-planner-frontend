@@ -42,6 +42,13 @@ export function AssignmentList({ assignments, activeAssignmentId, onSelect, head
                     aria-hidden
                   />
                   <span className="truncate">{assignment.employeeName}</span>
+                  {assignment.changedSincePublication && (
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 text-xs font-medium ${active ? 'bg-amber-200 text-amber-950' : 'bg-amber-100 text-amber-900'}`}
+                    >
+                      Changed
+                    </span>
+                  )}
                 </button>
                 {actions?.(assignment)}
               </div>

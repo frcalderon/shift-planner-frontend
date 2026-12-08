@@ -23,6 +23,7 @@ import { WeekStatsSummary } from './stats/WeekStatsSummary'
 import { useWeekParams, weekPath } from './useWeekParams'
 import { EditableWeekGrid } from './shifts/EditableWeekGrid'
 import { useWeekPlan } from './useWeekPlan'
+import { RemovedEmployees } from './publication/RemovedEmployees'
 import { WeekActions } from './WeekActions'
 import { WeekHeader } from './WeekHeader'
 
@@ -135,6 +136,7 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
         />
       )}
       {assignmentControls.dialogs}
+      <RemovedEmployees employees={plan.removedEmployees} />
 
       {isClosedAllWeek(plan.schedule) ? (
         <EmptyState
