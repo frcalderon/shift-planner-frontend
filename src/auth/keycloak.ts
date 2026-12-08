@@ -129,11 +129,14 @@ export function isSessionGone(client: KeycloakClient, now: number = Date.now()):
  * Returns an access token valid for at least `MIN_TOKEN_VALIDITY_SECONDS`, refreshing it first if
  * needed. Rejects with `AuthUnavailableError` on transient failures (the session is kept), or with
  * `SessionExpiredError` after starting the redirect to login when the session is gone.
+ * With `{ force: true }` the token is renewed even if it still looks valid (used by the API client
+ * after a 401, when the server rejected a token the browser believed fresh, e.g. clock skew).
  */
-export async function getAccessToken(): Promise<string> {
+export async function getAccessToken(options: { force?: boolean } = {}): Promise<string> {
   const client = getKeycloak()
   try {
-    await client.updateToken(MIN_TOKEN_VALIDITY_SECONDS)
+    // keycloak-js: a negative minValidity always refreshes.
+    await client.updateToken(options.force ? -1 : MIN_TOKEN_VALIDITY_SECONDS)
   } catch (error) {
     if (isSessionGone(client)) {
       void redirectToLogin(client)
