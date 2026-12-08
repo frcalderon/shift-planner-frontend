@@ -12,6 +12,8 @@ import { LoadingState } from '../../ui/LoadingState'
 import { useToast } from '../../ui/toast'
 import { useStore } from '../stores/api'
 import { useDefaultHours, useSaveDefaultHours } from './api'
+import { ScheduleConflictsDialog } from './ScheduleConflictsDialog'
+import { conflictShiftIds } from './scheduleConflicts'
 import { WeeklyHoursEditor } from './WeeklyHoursEditor'
 import {
   hasErrors,
@@ -34,6 +36,7 @@ export function StoreDefaultHoursPage() {
   const server = useServerFieldErrors()
   const [draft, setDraft] = useState<WeeklyHoursDraft | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+  const [conflicts, setConflicts] = useState<string[] | null>(null)
 
   const saved = hours.data
   const current = draft ?? saved
@@ -101,6 +104,9 @@ export function StoreDefaultHoursPage() {
         toast.success('Opening hours saved.')
       },
       onError: (error) => {
+        // Not saved: the editor keeps the user's values; the dialog lists the shifts that would fall outside them.
+        const shiftIds = conflictShiftIds(error)
+        if (shiftIds) return setConflicts(shiftIds)
         if (!server.apply(error)) setFormError(errorMessage(error))
       },
     })
@@ -147,6 +153,7 @@ export function StoreDefaultHoursPage() {
           Reset
         </Button>
       </div>
+      {conflicts && <ScheduleConflictsDialog storeId={storeId} shiftIds={conflicts} onClose={() => setConflicts(null)} />}
     </section>
   )
 }

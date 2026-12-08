@@ -1,13 +1,12 @@
-import { useId, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { errorMessage } from '../../api/errorMessages'
-import { queryKeys } from '../../api/queryKeys'
 import type { WeekPlan } from '../../domain/weekPlan'
 import { Button } from '../../ui/Button'
 import { useConfirm } from '../../ui/confirm'
-import { Modal } from '../../ui/Modal'
 import { useToast } from '../../ui/toast'
-import { describeOutOfHoursShift, scheduleBadge, shiftsOutsideHours, type OutOfHoursShift } from './weekOverride'
+import { ScheduleConflictsDialog } from './ScheduleConflictsDialog'
+import { conflictShiftIds } from './scheduleConflicts'
+import { scheduleBadge } from './weekOverride'
 import { useRevertWeekOverride } from './weekOverrideApi'
 import { WeekHoursDialog } from './WeekHoursDialog'
 
@@ -17,20 +16,12 @@ import { WeekHoursDialog } from './WeekHoursDialog'
  */
 export function WeekScheduleControls({ plan }: { plan: WeekPlan }) {
   const [editing, setEditing] = useState(false)
-  const outsideId = useId()
-  const [outside, setOutside] = useState<OutOfHoursShift[]>([])
-  const queryClient = useQueryClient()
+  const [conflicts, setConflicts] = useState<string[] | null>(null)
   const confirm = useConfirm()
   const toast = useToast()
   const revert = useRevertWeekOverride(plan.storeId, plan.week)
   const badge = scheduleBadge(plan.scheduleSource)
   const isOverride = plan.scheduleSource === 'OVERRIDE'
-
-  // The backend will refuse hours that leave shifts outside (#17); until then say so after the fact.
-  const warnAboutShifts = () => {
-    const fresh = queryClient.getQueryData<WeekPlan>(queryKeys.weekOverview(plan.storeId, plan.week.year, plan.week.week))
-    setOutside(fresh ? shiftsOutsideHours(fresh) : [])
-  }
 
   const onRevert = async () => {
     const confirmed = await confirm({
@@ -43,9 +34,12 @@ export function WeekScheduleControls({ plan }: { plan: WeekPlan }) {
     revert.mutate(undefined, {
       onSuccess: () => {
         toast.success('This week uses the default hours again.')
-        warnAboutShifts()
       },
-      onError: (error) => toast.error(errorMessage(error)),
+      onError: (error) => {
+        const shiftIds = conflictShiftIds(error)
+        if (shiftIds) setConflicts(shiftIds)
+        else toast.error(errorMessage(error))
+      },
     })
   }
 
@@ -67,24 +61,16 @@ export function WeekScheduleControls({ plan }: { plan: WeekPlan }) {
         </Button>
       )}
 
-      {editing && <WeekHoursDialog plan={plan} onClose={() => setEditing(false)} onSaved={warnAboutShifts} />}
-      {outside.length > 0 && (
-        <Modal title="Shifts outside the opening hours" describedBy={outsideId} onClose={() => setOutside([])}>
-          <div className="space-y-4">
-            <p id={outsideId} className="text-sm text-slate-700">
-              {outside.length === 1 ? 'This shift is' : 'These shifts are'} no longer inside the opening hours of this week.
-              Move or delete {outside.length === 1 ? 'it' : 'them'} in the planner.
-            </p>
-            <ul className="list-disc space-y-1 pl-5 text-sm text-slate-800">
-              {outside.map((shift) => (
-                <li key={shift.shiftId}>{describeOutOfHoursShift(shift)}</li>
-              ))}
-            </ul>
-            <div className="flex justify-end">
-              <Button onClick={() => setOutside([])}>Understood</Button>
-            </div>
-          </div>
-        </Modal>
+      {editing && <WeekHoursDialog plan={plan} onClose={() => setEditing(false)} />}
+      {conflicts && (
+        <ScheduleConflictsDialog
+          storeId={plan.storeId}
+          shiftIds={conflicts}
+          week={plan.week}
+          plan={plan}
+          onClose={() => setConflicts(null)}
+          onNavigate={() => setConflicts(null)}
+        />
       )}
     </>
   )

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/routes'
@@ -8,6 +8,7 @@ import { config } from '../../config'
 import { composeWrappers, withAuth, withConfirm, withQuery, withToasts } from '../../test/render'
 import { server } from '../../test/server'
 import { FakeWeekDb } from '../planner/test/fakeWeekDb'
+import { ANA, BEN, makeShift } from '../planner/test/fixtures'
 import { overviewHandlers, problem } from '../planner/test/overviewHandlers'
 import { scheduleHandlers, type ScheduleRequestLog } from '../planner/test/scheduleHandlers'
 
@@ -68,30 +69,6 @@ describe('week opening-hours overrides in the planner', () => {
     await waitFor(() => expect(screen.getByRole('group', { name: 'Wednesday' })).toHaveAttribute('aria-disabled', 'true'))
     expect(db.overviewRequests.length).toBeGreaterThanOrEqual(2)
     expect(screen.getByRole('button', { name: 'Revert to default hours' })).toBeEnabled()
-    // No shift was on Wednesday: no warning.
-    expect(screen.queryByRole('dialog', { name: 'Shifts outside the opening hours' })).not.toBeInTheDocument()
-  })
-
-  it('warns after saving and lists the shifts that are now outside the hours', async () => {
-    const { user } = setup()
-    await user.click(await customize())
-    const editor = await dialog()
-    await user.click(day('Monday', editor).getByRole('checkbox', { name: 'Closed' }))
-    await user.click(day('Tuesday', editor).getByRole('checkbox', { name: 'Closed' }))
-    await user.click(within(editor).getByRole('button', { name: 'Save hours' }))
-
-    const warning = await screen.findByRole('dialog', { name: 'Shifts outside the opening hours' })
-    expect(warning).toHaveAccessibleDescription(/no longer inside the opening hours/)
-    const items = within(warning)
-      .getAllByRole('listitem')
-      .map((item) => item.textContent)
-    expect(items).toEqual([
-      'Ana Lopez, Monday 09:00–13:00',
-      'Ana Lopez, Monday 15:00–19:00',
-      'Ben Ortiz, Tuesday 10:00–14:00',
-    ])
-    await user.click(within(warning).getByRole('button', { name: 'Understood' }))
-    expect(screen.queryByRole('dialog', { name: 'Shifts outside the opening hours' })).not.toBeInTheDocument()
   })
 
   it('shows a server row error on a closed day and keeps the dialog open', async () => {
@@ -116,20 +93,113 @@ describe('week opening-hours overrides in the planner', () => {
     expect(screen.getByRole('dialog', { name: "Customize this week's hours" })).toBeInTheDocument()
   })
 
-  it('shows the generic message for a 409 SCHEDULE_CONFLICTS_WITH_SHIFTS', async () => {
-    const { user } = setup(
-      () => {},
-      [
-        http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () =>
-          problem({ title: 'Conflict', status: 409, code: 'SCHEDULE_CONFLICTS_WITH_SHIFTS' }, 409),
-        ),
-      ],
-    )
-    await user.click(await customize())
-    const editor = await dialog()
-    await user.click(within(editor).getByRole('button', { name: 'Save hours' }))
-    expect(await within(editor).findByText('The new opening hours conflict with shifts already planned that week.')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: "Customize this week's hours" })).toBeInTheDocument()
+  describe('409 SCHEDULE_CONFLICTS_WITH_SHIFTS', () => {
+    const conflict = (shiftIds: string[]) => problem({ title: 'Conflict', status: 409, code: 'SCHEDULE_CONFLICTS_WITH_SHIFTS', shiftIds }, 409)
+    const shiftLookups = (known: Record<string, unknown>) =>
+      http.get(`${config.apiBaseUrl}/shifts/:id`, ({ params }) => {
+        const shift = known[String(params.id)]
+        return shift ? HttpResponse.json(shift) : problem({ title: 'Not Found', status: 404 }, 404)
+      })
+    const conflictsDialog = () => screen.findByRole('dialog', { name: 'Shifts outside the new opening hours' })
+
+    it('lists the shifts with their employee and keeps the editor open with the user values', async () => {
+      const { user, db } = setup(
+        () => {},
+        [
+          http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => conflict(['sh3', 'sh2', 'sh1'])),
+          shiftLookups({
+            sh1: makeShift({ id: 'sh1', assignmentId: ANA, dayOfWeek: 1, startTime: '09:00', endTime: '13:00' }),
+            sh2: makeShift({ id: 'sh2', assignmentId: ANA, dayOfWeek: 1, startTime: '15:00', endTime: '19:00' }),
+            sh3: makeShift({ id: 'sh3', assignmentId: BEN, dayOfWeek: 2, startTime: '10:00', endTime: '14:00' }),
+          }),
+        ],
+      )
+      await user.click(await customize())
+      const editor = await dialog()
+      await user.click(day('Monday', editor).getByRole('checkbox', { name: 'Closed' }))
+      await user.click(day('Tuesday', editor).getByRole('checkbox', { name: 'Closed' }))
+      await user.click(within(editor).getByRole('button', { name: 'Save hours' }))
+
+      const conflicts = await conflictsDialog()
+      expect(conflicts).toHaveAccessibleDescription(/The hours were not saved: these 3 shifts/)
+      await waitFor(() => expect(within(conflicts).getAllByRole('listitem')).toHaveLength(3))
+      expect(within(conflicts).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Ana Lopez, Monday 09:00–13:00',
+        'Ana Lopez, Monday 15:00–19:00',
+        'Ben Ortiz, Tuesday 10:00–14:00',
+      ])
+      expect(within(conflicts).getByRole('link', { name: 'Open this week in the planner' })).toHaveAttribute(
+        'href',
+        '/stores/s1/weeks/2026/50',
+      )
+
+      await user.click(within(conflicts).getByRole('button', { name: 'Understood' }))
+      expect(screen.queryByRole('dialog', { name: 'Shifts outside the new opening hours' })).not.toBeInTheDocument()
+      // The editor is still open with the unsaved values.
+      expect(day('Monday', screen.getByRole('dialog', { name: "Customize this week's hours" })).getByRole('checkbox', { name: 'Closed' })).toBeChecked()
+      expect(screen.getByText('Default hours')).toBeInTheDocument()
+      expect(db.overviewRequests).toHaveLength(2)
+    })
+
+    it('falls back to the short id when a shift cannot be read', async () => {
+      const { user } = setup(
+        () => {},
+        [
+          http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => conflict(['0198f2f3-8e4a', 'sh1'])),
+          shiftLookups({ sh1: makeShift({ id: 'sh1', assignmentId: ANA, dayOfWeek: 1, startTime: '09:00', endTime: '13:00' }) }),
+        ],
+      )
+      await user.click(await customize())
+      const editor = await dialog()
+      await user.click(day('Monday', editor).getByRole('checkbox', { name: 'Closed' }))
+      await user.click(within(editor).getByRole('button', { name: 'Save hours' }))
+
+      const conflicts = await conflictsDialog()
+      expect(await within(conflicts).findByText('Shift 0198f2f3 (details unavailable)')).toBeInTheDocument()
+      expect(within(conflicts).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'Ana Lopez, Monday 09:00–13:00',
+        'Shift 0198f2f3 (details unavailable)',
+      ])
+    })
+
+    it('shows the WEEK_CLOSED message instead of the list when the week got closed', async () => {
+      const { user } = setup(
+        () => {},
+        [http.put(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => problem({ title: 'Conflict', status: 409, code: 'WEEK_CLOSED' }, 409))],
+      )
+      await user.click(await customize())
+      await user.click(within(await dialog()).getByRole('button', { name: 'Save hours' }))
+      expect(await screen.findByText('This week is closed and can no longer be changed.')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Shifts outside the new opening hours' })).not.toBeInTheDocument()
+    })
+
+    it('lists the shifts that block reverting to the default hours', async () => {
+      const { user } = setup(
+        (db) => db.setOverride('s1', 2026, 50, db.defaultDays),
+        [
+          http.delete(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => conflict(['sh3'])),
+          shiftLookups({ sh3: makeShift({ id: 'sh3', assignmentId: BEN, dayOfWeek: 2, startTime: '10:00', endTime: '14:00' }) }),
+        ],
+      )
+      await user.click(await screen.findByRole('button', { name: 'Revert to default hours' }))
+      await user.click(within(await screen.findByRole('alertdialog', { name: 'Revert to default hours?' })).getByRole('button', { name: 'Revert' }))
+
+      const conflicts = await conflictsDialog()
+      expect(await within(conflicts).findByText('Ben Ortiz, Tuesday 10:00–14:00')).toBeInTheDocument()
+      await user.click(within(conflicts).getByRole('button', { name: 'Understood' }))
+      expect(screen.getByText('Custom hours (this week)')).toBeInTheDocument()
+    })
+
+    it('shows the WEEK_CLOSED message when reverting a week that got closed', async () => {
+      const { user } = setup(
+        (db) => db.setOverride('s1', 2026, 50, db.defaultDays),
+        [http.delete(`${config.apiBaseUrl}/stores/s1/schedules/2026/50`, () => problem({ title: 'Conflict', status: 409, code: 'WEEK_CLOSED' }, 409))],
+      )
+      await user.click(await screen.findByRole('button', { name: 'Revert to default hours' }))
+      await user.click(within(await screen.findByRole('alertdialog', { name: 'Revert to default hours?' })).getByRole('button', { name: 'Revert' }))
+      expect(await screen.findByText('This week is closed and can no longer be changed.')).toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: 'Shifts outside the new opening hours' })).not.toBeInTheDocument()
+    })
   })
 
   it('reverts to the default hours after confirming', async () => {
