@@ -7,7 +7,7 @@ export type EmployeeData = Versioned & { name: string; email: string }
 export type AssignmentData = Versioned & { storeId: string; employeeId: string }
 
 /** Unique prefix of every record a run creates (`e2e-<timestamp>`), so runs never collide. */
-export const runPrefix = `e2e-${Date.now()}`
+export const runPrefix = `e2e-${Date.now()}-${process.pid}`
 /** Shared by every TestApi of the run: specs that leave records behind (closed weeks) must not reuse a name. */
 let nameCounter = 0
 

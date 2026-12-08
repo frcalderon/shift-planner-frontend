@@ -33,31 +33,31 @@ export function CloseWeekDialog({ plan, loading, onConfirm, onCancel }: Props) {
           <div className="space-y-2">
             <p className="text-sm font-medium text-slate-700">These balance movements will be created:</p>
             <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">Balance movements created by closing the week</caption>
-              <thead>
-                <tr className="text-left text-xs text-slate-500">
-                  <th scope="col" className="py-1 pr-3 font-medium">Employee</th>
-                  <th scope="col" className="px-3 py-1 text-right font-medium">Planned</th>
-                  <th scope="col" className="px-3 py-1 text-right font-medium">Contracted</th>
-                  <th scope="col" className="px-3 py-1 text-right font-medium">Difference</th>
-                  <th scope="col" className="py-1 pl-3 font-medium">Balance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.assignmentId} className="border-t border-slate-100">
-                    <th scope="row" className="py-1 pr-3 text-left font-normal">{row.employeeName}</th>
-                    <td className="px-3 py-1 text-right tabular-nums">{formatHours(row.planned)}</td>
-                    <td className="px-3 py-1 text-right tabular-nums">{formatHours(row.contracted)}</td>
-                    <td className="px-3 py-1 text-right tabular-nums"><DifferenceText hours={row.difference} /></td>
-                    <td className="py-1 pl-3 text-slate-600">
-                      {row.difference > 0 ? 'Will be added to the balance' : 'Will be subtracted from the balance'}
-                    </td>
+              <table className="w-full text-sm">
+                <caption className="sr-only">Balance movements created by closing the week</caption>
+                <thead>
+                  <tr className="text-left text-xs text-slate-500">
+                    <th scope="col" className="py-1 pr-3 font-medium">Employee</th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">Planned</th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">Contracted</th>
+                    <th scope="col" className="px-3 py-1 text-right font-medium">Difference</th>
+                    <th scope="col" className="py-1 pl-3 font-medium">Balance</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.assignmentId} className="border-t border-slate-100">
+                      <th scope="row" className="py-1 pr-3 text-left font-normal">{row.employeeName}</th>
+                      <td className="px-3 py-1 text-right tabular-nums">{formatHours(row.planned)}</td>
+                      <td className="px-3 py-1 text-right tabular-nums">{formatHours(row.contracted)}</td>
+                      <td className="px-3 py-1 text-right tabular-nums"><DifferenceText hours={row.difference} /></td>
+                      <td className="py-1 pl-3 text-slate-600">
+                        {row.difference > 0 ? 'Will be added to the balance' : 'Will be subtracted from the balance'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
             <p className="text-xs text-slate-500">Employees exactly on their contracted hours create no movement.</p>
           </div>

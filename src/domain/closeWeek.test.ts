@@ -25,6 +25,19 @@ describe('hasWeekEnded', () => {
     expect(hasWeekEnded({ year: 2026, week: 52 }, at('2027-01-01'))).toBe(true)
   })
 
+  it('keeps 2027-W01 open while now is still in 2026-W53 (late December 2026)', () => {
+    expect(hasWeekEnded({ year: 2027, week: 1 }, at('2026-12-30'))).toBe(false)
+    expect(hasWeekEnded({ year: 2026, week: 53 }, at('2026-12-30'))).toBe(false)
+    expect(hasWeekEnded({ year: 2026, week: 52 }, at('2026-12-30'))).toBe(true)
+  })
+
+  it('ends 2026-W53 once now is in 2027-W01, and handles a 52-week year', () => {
+    expect(hasWeekEnded({ year: 2026, week: 53 }, at('2027-01-04'))).toBe(true)
+    // 2025 has 52 weeks: 2025-W52 ends on 2025-12-28, and 2025-12-29 is already 2026-W01.
+    expect(hasWeekEnded({ year: 2025, week: 52 }, at('2025-12-28'))).toBe(false)
+    expect(hasWeekEnded({ year: 2025, week: 52 }, at('2025-12-29'))).toBe(true)
+  })
+
   it('uses the ISO week-based year for late December days that belong to week 1 of the next year', () => {
     // 2024-12-30 is in 2025-W01.
     expect(hasWeekEnded({ year: 2024, week: 52 }, at('2024-12-30'))).toBe(true)
