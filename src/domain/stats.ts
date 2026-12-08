@@ -76,7 +76,7 @@ export function computeWeekStats(input: {
       contracted: roundHours(assignment.contractedHours),
       difference: roundHours(planned - assignment.contractedHours),
       daysWorked,
-      daysOff: DAYS_OF_WEEK.length - daysWorked,
+      daysOff: daysOff(assignment.id, shifts),
     }
   }
 

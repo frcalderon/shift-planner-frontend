@@ -28,22 +28,22 @@ export function AssignmentList({ assignments, activeAssignmentId, onSelect, head
           return (
             <li key={assignment.id}>
               <div className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSelect(assignment.id)}
-                className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
-                  active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: employeeColor(assignment.employeeId) }}
-                  aria-hidden
-                />
-                <span className="truncate">{assignment.employeeName}</span>
-              </button>
-              {actions?.(assignment)}
+                <button
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onSelect(assignment.id)}
+                  className={`flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
+                    active ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: employeeColor(assignment.employeeId) }}
+                    aria-hidden
+                  />
+                  <span className="truncate">{assignment.employeeName}</span>
+                </button>
+                {actions?.(assignment)}
               </div>
               {rowExtra && <div className="pl-6">{rowExtra(assignment)}</div>}
             </li>
