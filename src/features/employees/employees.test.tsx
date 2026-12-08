@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { STALE_VERSION_MESSAGE } from '../../api/errorMessages'
 import type { Employee } from '../../api/types'
 import { QueryProvider } from '../../app/QueryProvider'
@@ -36,6 +36,11 @@ const makeEmployee = (overrides: Partial<Employee> = {}): Employee => ({
 const pageOf = (content: Employee[], number = 0, totalPages = 1) => ({
   content,
   page: { number, size: 20, totalElements: content.length, totalPages },
+})
+
+// The detail page also loads the balance movements: none by default (the balance feature has its own tests).
+beforeEach(() => {
+  server.use(http.get(url('/employees/:id/balance/movements'), () => HttpResponse.json(pageOf([]))))
 })
 
 describe('employees list', () => {
@@ -226,13 +231,15 @@ describe('create employee', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Ana Lopez' })).toBeInTheDocument()
     expect(body).toEqual({ name: 'Ana Lopez', email: 'ana@example.com', defaultContractedHours: 37.5 })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Employee "Ana Lopez" created.')
+    expect(screen.getByRole('region', { name: 'Notifications' })).toHaveTextContent('Employee "Ana Lopez" created.')
   })
 })
 
 describe('employee detail', () => {
-  it('shows the data, the balance with its sign and the balance history slot', async () => {
-    server.use(http.get(url('/employees/e1'), () => HttpResponse.json(makeEmployee({ currentBalance: -3 }))))
+  it('shows the data, the balance with its sign and the balance history section', async () => {
+    server.use(
+      http.get(url('/employees/e1'), () => HttpResponse.json(makeEmployee({ currentBalance: -3 }))),
+    )
     renderRoute('/employees/e1')
     expect(await screen.findByRole('heading', { level: 1, name: 'Ana Lopez' })).toBeInTheDocument()
     expect(screen.getByText('ana@example.com')).toBeInTheDocument()

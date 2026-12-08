@@ -11,6 +11,7 @@ import { ErrorState } from '../../ui/ErrorState'
 import { FormError } from '../../ui/FormError'
 import { LoadingState } from '../../ui/LoadingState'
 import { useToast } from '../../ui/toast'
+import { BalanceHistory } from '../balance/BalanceHistory'
 import { useDeleteEmployee, useEmployee } from './api'
 import { Balance } from './Balance'
 import { EmployeeFormDialog } from './EmployeeFormDialog'
@@ -116,13 +117,7 @@ export function EmployeeDetailPage() {
         </div>
       </dl>
 
-      {/* Balance history: the movements table and the manual adjustment form are built by issue #18. */}
-      <section aria-labelledby="balance-history-heading" data-slot="balance-history" className="space-y-2">
-        <h2 id="balance-history-heading" className="text-lg font-semibold text-slate-800">
-          Balance history
-        </h2>
-        <p className="text-sm text-slate-600">The balance movements will appear here.</p>
-      </section>
+      <BalanceHistory employeeId={data.id} />
 
       {editing && (
         <EmployeeFormDialog
