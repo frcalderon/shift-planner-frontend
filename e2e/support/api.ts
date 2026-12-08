@@ -89,16 +89,26 @@ export class TestApi {
 
   /** Deletes everything this helper created (assignments, then employees and stores) and disposes the client. */
   async cleanup(): Promise<void> {
-    for (const assignment of this.assignments.splice(0).reverse()) {
-      await this.remove('assignments', assignment)
+    const errors: string[] = []
+    const removeAll = async (collection: string, items: Versioned[]) => {
+      for (const item of items.splice(0).reverse()) {
+        try {
+          await this.remove(collection, item)
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error))
+        }
+      }
     }
-    for (const employee of this.employees.splice(0).reverse()) {
-      await this.remove('employees', employee)
+    try {
+      await removeAll('assignments', this.assignments)
+      await removeAll('employees', this.employees)
+      await removeAll('stores', this.stores)
+    } finally {
+      await this.context.dispose()
     }
-    for (const store of this.stores.splice(0).reverse()) {
-      await this.remove('stores', store)
+    if (errors.length > 0) {
+      throw new Error(`Cleanup failed for ${errors.length} record(s):\n${errors.join('\n')}`)
     }
-    await this.context.dispose()
   }
 
   private async post<T>(path: string, data: unknown): Promise<T> {

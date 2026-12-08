@@ -73,13 +73,20 @@ jobs:
 
       - name: Start the backend API
         working-directory: shift-planner-backend
-        run: nohup ./mvnw -B -ntp spring-boot:run > "$RUNNER_TEMP/backend.log" 2>&1 &
+        run: |
+          nohup ./mvnw -B -ntp spring-boot:run > "$RUNNER_TEMP/backend.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/backend.pid"
 
       - name: Wait for the backend and Keycloak
         run: |
           wait_for() {
             for _ in $(seq 1 90); do
               if curl -fsS "$1" > /dev/null 2>&1; then echo "$1 is up"; return 0; fi
+              if ! kill -0 "$(cat "$RUNNER_TEMP/backend.pid")" 2>/dev/null; then
+                echo "::error::The backend process exited while waiting for $1"
+                tail -n 100 "$RUNNER_TEMP/backend.log" || true
+                return 1
+              fi
               sleep 2
             done
             echo "::error::Timed out waiting for $1"
