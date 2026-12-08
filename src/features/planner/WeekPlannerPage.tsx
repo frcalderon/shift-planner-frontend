@@ -12,6 +12,7 @@ import { EmptyState } from '../../ui/EmptyState'
 import { ErrorState } from '../../ui/ErrorState'
 import { LoadingState } from '../../ui/LoadingState'
 import { AssignmentList } from './AssignmentList'
+import { useAssignmentControls } from './assignments/useAssignmentControls'
 import { useWeekParams, weekPath } from './useWeekParams'
 import { useWeekPlan } from './useWeekPlan'
 import { WeekHeader } from './WeekHeader'
@@ -79,7 +80,7 @@ function isInvalidWeek(error: { code?: string; errors?: { code: string }[] }): b
   return error.code === 'InvalidIsoWeek' || (error.errors?.some((e) => e.code === 'InvalidIsoWeek') ?? false)
 }
 
-/** Read-only for now: assigning employees (#15) and editing shifts (#16) plug into `onAssignClick` and the grid intents. */
+/** Assignments are managed here (#15); editing shifts (#16) plugs into the grid intents. */
 export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignClick?: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -93,6 +94,7 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
   )
 
   const hasAssignments = plan.assignments.length > 0
+  const assignmentControls = useAssignmentControls(plan)
 
   return (
     <div className="space-y-4">
@@ -103,8 +105,15 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
       )}
 
       {hasAssignments && (
-        <AssignmentList assignments={plan.assignments} activeAssignmentId={activeId} onSelect={setSelectedId} />
+        <AssignmentList
+          assignments={plan.assignments}
+          activeAssignmentId={activeId}
+          onSelect={setSelectedId}
+          headerAction={assignmentControls.headerAction}
+          actions={assignmentControls.actions}
+        />
       )}
+      {assignmentControls.dialogs}
 
       {isClosedAllWeek(plan.schedule) ? (
         <EmptyState
@@ -121,7 +130,7 @@ export function WeekContent({ plan, onAssignClick }: { plan: WeekPlan; onAssignC
           title="No employees assigned to this week"
           description="Assign employees to start planning their shifts."
           action={
-            <Button disabled={!onAssignClick} onClick={onAssignClick}>
+            <Button disabled={plan.closed} onClick={onAssignClick ?? assignmentControls.openAssign}>
               Assign employees
             </Button>
           }
