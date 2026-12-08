@@ -10,10 +10,12 @@ type Props = {
   week: IsoWeek
   /** Room next to the week controls (the schedule badge of #14). */
   extras?: ReactNode
+  /** Week-level actions (close week now; publish week next), rendered after the extras. */
+  actions?: ReactNode
 }
 
 /** Store selector, ISO week label with its dates, and previous / next / current week. The URL is the only state. */
-export function WeekHeader({ storeId, week, extras }: Props) {
+export function WeekHeader({ storeId, week, extras, actions }: Props) {
   const navigate = useNavigate()
   const stores = useAllStores()
   const previous = prevIsoWeek(week)
@@ -64,7 +66,12 @@ export function WeekHeader({ storeId, week, extras }: Props) {
       </div>
 
       <h1 className="text-xl font-semibold text-slate-800">{formatWeekLabel(week)}</h1>
-      {extras && <div className="ml-auto flex items-center gap-2">{extras}</div>}
+      {(extras || actions) && (
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {extras}
+          {actions}
+        </div>
+      )}
     </header>
   )
 }

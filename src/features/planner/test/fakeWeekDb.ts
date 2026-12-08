@@ -6,6 +6,8 @@ export type FakeWeek = {
   days?: DayHours[]
   source?: 'DEFAULT' | 'OVERRIDE'
   closed?: boolean
+  closedAt?: string
+  closedBy?: string
 }
 
 /**
@@ -51,6 +53,8 @@ export class FakeWeekDb {
       assignments: plan.assignments ?? [],
       schedule: { source: plan.source ?? 'DEFAULT', days: plan.days ?? OPEN_ALL_WEEK_DAYS },
       closed: plan.closed ?? false,
+      closedAt: plan.closed ? (plan.closedAt ?? '2026-12-01T10:00:00Z') : null,
+      closedBy: plan.closed ? (plan.closedBy ?? 'admin') : null,
     })
   }
 
@@ -69,8 +73,8 @@ export class FakeWeekDb {
     return this.plan(storeId, year, week).closed ?? false
   }
 
-  setWeekClosed(storeId: string, year: number, week: number) {
-    this.plan(storeId, year, week).closed = true
+  setWeekClosed(storeId: string, year: number, week: number, closedBy = 'admin', closedAt = '2026-12-08T10:00:00Z') {
+    Object.assign(this.plan(storeId, year, week), { closed: true, closedBy, closedAt })
   }
 
   /** Creates or replaces the override of a week (the effective schedule becomes `days`, source `OVERRIDE`). */

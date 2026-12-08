@@ -8,6 +8,8 @@ export type AssignmentData = Versioned & { storeId: string; employeeId: string }
 
 /** Unique prefix of every record a run creates (`e2e-<timestamp>`), so runs never collide. */
 export const runPrefix = `e2e-${Date.now()}`
+/** Shared by every TestApi of the run: specs that leave records behind (closed weeks) must not reuse a name. */
+let nameCounter = 0
 
 /** Gets an access token for a dev user with the public `shift-planner-cli` client (password grant). */
 async function fetchToken(role: E2eRole): Promise<string> {
@@ -32,7 +34,6 @@ export class TestApi {
   private readonly stores: StoreData[] = []
   private readonly employees: EmployeeData[] = []
   private readonly assignments: AssignmentData[] = []
-  private counter = 0
   /** The manager whose store assignments this helper changed, with the ids to restore in `cleanup()`. */
   private managerAssignment: { managerId: string; original: string[] } | undefined
 
@@ -53,8 +54,8 @@ export class TestApi {
 
   /** A unique name, e.g. `e2e-1733650000000-store-1`. */
   uniqueName(kind: string): string {
-    this.counter += 1
-    return `${runPrefix}-${kind}-${this.counter}`
+    nameCounter += 1
+    return `${runPrefix}-${kind}-${nameCounter}`
   }
 
   async createStore(name = this.uniqueName('store')): Promise<StoreData> {
