@@ -17,6 +17,10 @@ export const queryKeys = {
   defaultHours: (storeId: string) => ['stores', storeId, 'default-hours'] as const,
   effectiveSchedule: (storeId: string, year: number, week: number) =>
     ['stores', storeId, 'schedule', year, week] as const,
+  /** Prefix of every effective schedule of a store (all weeks). */
+  effectiveSchedules: (storeId: string) => ['stores', storeId, 'schedule'] as const,
+  /** Prefix of every week overview of a store (all weeks). */
+  weekOverviews: (storeId: string) => ['weeks', storeId] as const,
   weekOverview: (storeId: string, year: number, week: number) => ['weeks', storeId, year, week] as const,
   assignments: (storeId: string, year: number, week: number) => ['assignments', storeId, year, week] as const,
   shifts: (assignmentId: string) => ['shifts', assignmentId] as const,
