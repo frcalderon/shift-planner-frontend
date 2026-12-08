@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createFakeKeycloak, defaultClaims, epochSeconds, type FakeKeycloak } from '../test/fakeKeycloak'
+
+// Token expiries are whole epoch seconds: start the fake clock on a whole second so timer
+// boundaries don't depend on the real sub-second time (flaky otherwise).
+function useWholeSecondFakeTimers() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.setSystemTime(new Date('2026-01-05T09:00:00.000Z'))
+}
 import { AuthProvider } from './AuthProvider'
 import { setKeycloakFactory } from './keycloak'
 import { useCurrentUser } from './useCurrentUser'
@@ -136,7 +143,7 @@ describe('AuthProvider token refresh', () => {
   }
 
   it('refreshes shortly before expiry and reschedules after each refresh', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    useWholeSecondFakeTimers()
     const fake = createFakeKeycloak()
     fake.updateToken.mockImplementation(async () => {
       fake.refreshTo('access-token-2', { ...defaultClaims(), exp: epochSeconds(300), preferred_username: 'renamed' })
@@ -167,7 +174,7 @@ describe('AuthProvider token refresh', () => {
   })
 
   it('reschedules from the current token when updateToken resolves false', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    useWholeSecondFakeTimers()
     const fake = createFakeKeycloak()
     await renderAuthenticated(fake)
     // E.g. getAccessToken refreshed meanwhile through another path: the token is valid for 300 s again.
@@ -185,7 +192,7 @@ describe('AuthProvider token refresh', () => {
   })
 
   it('keeps the session and retries with backoff on transient refresh failures', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    useWholeSecondFakeTimers()
     const fake = createFakeKeycloak()
     fake.updateToken.mockRejectedValue(new TypeError('Failed to fetch'))
     await renderAuthenticated(fake)
@@ -214,7 +221,7 @@ describe('AuthProvider token refresh', () => {
   })
 
   it('redirects to login preserving the current URL when the refresh token is rejected', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    useWholeSecondFakeTimers()
     window.history.replaceState(null, '', '/employees/e7')
     const fake = createFakeKeycloak()
     fake.updateToken.mockImplementation(async () => {
@@ -229,7 +236,7 @@ describe('AuthProvider token refresh', () => {
   })
 
   it('stops refreshing after unmount', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    useWholeSecondFakeTimers()
     const fake = createFakeKeycloak()
     installFake(fake)
     const { unmount } = render(
