@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { RouterProvider } from 'react-router'
+import { ToastProvider } from '../ui/toast'
+import { QueryProvider } from './QueryProvider'
 import { createAppRouter } from './routes'
 
 /**
@@ -8,5 +10,11 @@ import { createAppRouter } from './routes'
  */
 export function App() {
   const [router] = useState(createAppRouter)
-  return <RouterProvider router={router} />
+  return (
+    <ToastProvider>
+      <QueryProvider>
+        <RouterProvider router={router} />
+      </QueryProvider>
+    </ToastProvider>
+  )
 }

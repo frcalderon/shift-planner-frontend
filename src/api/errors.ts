@@ -58,7 +58,7 @@ export class ApiError extends Error {
         title: typeof body.title === 'string' ? body.title : undefined,
         detail: typeof body.detail === 'string' ? body.detail : undefined,
         code: typeof body.code === 'string' ? body.code : undefined,
-        errors: Array.isArray(body.errors) ? (body.errors as FieldError[]) : undefined,
+        errors: parseFieldErrors(body.errors),
         extras,
         isProblem: contentType.includes('problem+json'),
       })
@@ -73,6 +73,18 @@ export class NetworkError extends Error {
     super('Cannot reach the server.', options)
     this.name = 'NetworkError'
   }
+}
+
+/** Keeps only well-formed `{ field, code }` items (a malformed body must not crash the error handling). */
+function parseFieldErrors(value: unknown): FieldError[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  return value
+    .filter((item): item is Record<string, unknown> => isRecord(item) && typeof item.field === 'string' && typeof item.code === 'string')
+    .map((item) => ({
+      field: item.field as string,
+      code: item.code as string,
+      message: typeof item.message === 'string' ? item.message : '',
+    }))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

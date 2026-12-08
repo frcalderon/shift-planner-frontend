@@ -61,9 +61,15 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     // The server rejected the token: renew it once and retry once. A second 401 means the session is
     // unusable: start the login flow (no loop) and let the caller see the 401.
-    void first.body?.cancel()
+    void first.body?.cancel()?.catch(() => {})
     const second = await attempt(retry, await getToken({ force: true }))
-    if (second.status === 401) await onUnauthorized()
+    if (second.status === 401) {
+      try {
+        await onUnauthorized()
+      } catch {
+        // A failing login redirect must not hide the 401 from the caller.
+      }
+    }
     return second
   }
 

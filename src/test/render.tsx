@@ -1,6 +1,8 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, type RenderOptions, type RenderResult } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { routes } from '../app/routes'
+import { ToastProvider } from '../ui/toast'
 import { AuthContext, type AppRole, type AuthContextValue } from '../auth'
 import type { ComponentType, ReactElement, ReactNode } from 'react'
 
@@ -40,13 +42,37 @@ export function withAuth({
   }
 }
 
+/** Provides the toast notifications (an `aria-live` region renders them). */
+export const withToasts: Wrapper = function WithToasts({ children }) {
+  return <ToastProvider>{children}</ToastProvider>
+}
+
+/**
+ * Provides a fresh QueryClient per render (no retries, cache never garbage-collected during the test),
+ * so tests never share cached data. Pass your own `client` to inspect or pre-seed the cache.
+ */
+export function withQuery(client: QueryClient = createTestQueryClient()): Wrapper {
+  return function WithQuery({ children }) {
+    return <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  }
+}
+
+export function createTestQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+  })
+}
+
 /**
  * Composes wrappers so the first one is the outermost.
  *
- * By default the tree is rendered as an authenticated ADMIN (`withAuth()`). The query client
- * wrapper (#8) does not exist yet; add it here when it lands (or pass it per test through `wrappers`).
+ * By default the tree is rendered as an authenticated ADMIN (`withAuth()`) with toasts and a fresh query
+ * client. Wrappers passed per test go inside these. Pass `withQuery(client)` yourself to share a client
+ * (the app-level error handlers of `createQueryClient` are not installed here; use `QueryProvider` for that).
  */
-const defaultWrappers: Wrapper[] = [withAuth()]
+function defaultWrappers(): Wrapper[] {
+  return [withAuth(), withToasts, withQuery()]
+}
 
 export function composeWrappers(wrappers: Wrapper[]): Wrapper {
   return function Composed({ children }) {
@@ -55,7 +81,7 @@ export function composeWrappers(wrappers: Wrapper[]): Wrapper {
 }
 
 export function renderWithProviders(ui: ReactElement, { wrappers = [], ...options }: Options = {}): RenderResult {
-  return render(ui, { ...options, wrapper: composeWrappers([...defaultWrappers, ...wrappers]) })
+  return render(ui, { ...options, wrapper: composeWrappers([...defaultWrappers(), ...wrappers]) })
 }
 
 /** Renders the app routes (shell included) in a memory router starting at `path`. */
